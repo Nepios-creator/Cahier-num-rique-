@@ -11,6 +11,7 @@
   var PREFIX = '+243', POLL_MS = 5000, POLL_MAX = 60;   /* vérification toutes les 5 s pendant 5 minutes */
   var Q = null, QL = false, RUN = 0, S = { plan: 'm', cur: 'CDF', code: '', op: 'AIRTEL_MONEY_DRC', phone: '' };
   var $$ = function (s) { return document.querySelector(s); };
+  var RE = function () { return !!window.cnReab32; };   /* reabonnement : plus de code ambassadeur, l'ambassadeur de l'inscription est retrouve par le serveur */
   var on = function (s, f) { var e = $$(s); if (e) e.onclick = f; };
 
   function css() {
@@ -92,8 +93,8 @@
   }
   function frame(n, title, html) {
     css();
-    app.innerHTML = head(title) + '<div class="w32"><div class="dots32">' + [1, 2, 3, 4].map(function (i) { return '<i class="' + (i <= n ? 'on' : '') + '"></i>'; }).join('') +
-      '<small>Étape ' + n + ' sur 4</small></div>' + html + '</div>';
+    app.innerHTML = head(title) + '<div class="w32"><div class="dots32">' + (RE() ? [1, 2, 3] : [1, 2, 3, 4]).map(function (i) { return '<i class="' + (i <= n ? 'on' : '') + '"></i>'; }).join('') +
+      '<small>Étape ' + n + ' sur ' + (RE() ? 3 : 4) + '</small></div>' + html + '</div>';
   }
 
   /* Écran d’accueil : un seul bouton */
@@ -127,7 +128,7 @@
       cards + '<p class="hint">' + (Q && Q.rate ? 'Taux du jour : 1 $ = ' + fc(Q.rate) + '. ' : '') + 'Les montants dans l’autre devise suivent le taux du jour.</p><button class="p" id="n32">Continuer</button><button id="b32">Retour</button>');
     Array.prototype.forEach.call(document.querySelectorAll('.seg32 button'), function (b) { b.onclick = function () { S.cur = b.getAttribute('data-c'); st1(); }; });
     Array.prototype.forEach.call(document.querySelectorAll('.pl32'), function (c) { c.onclick = function () { S.plan = c.getAttribute('data-k'); st1(); }; });
-    on('#n32', st2); on('#b32', home0);
+    on('#n32', RE() ? st3 : st2); on('#b32', window.cnEarly32 ? function () { if (typeof home === 'function') home(); } : home0);
   }
 
   /* Étape 2 : code ambassadeur (facultatif) */
@@ -147,18 +148,18 @@
   /* Étape 3 : opérateur */
   function st3() {
     RUN++;
-    frame(3, 'Votre opérateur', OPS.map(function (o) {
+    frame(RE() ? 2 : 3, 'Votre opérateur', OPS.map(function (o) {
       return '<div class="op32' + (S.op === o.k ? ' on' : '') + '" data-k="' + o.k + '">' + logo(o.k) + '<b>' + o.l + '</b><span class="ck32">' + (S.op === o.k ? '✓' : '') + '</span></div>';
     }).join('') + '<button class="p" id="n32">Continuer</button><button id="b32">Retour</button>');
     Array.prototype.forEach.call(document.querySelectorAll('.op32'), function (c) { c.onclick = function () { S.op = c.getAttribute('data-k'); st3(); }; });
-    on('#n32', st4); on('#b32', st2);
+    on('#n32', st4); on('#b32', RE() ? st1 : st2);
   }
 
   /* Étape 4 : numéro, récapitulatif et confirmation */
   function st4() {
     RUN++;
     var o = OPS.filter(function (x) { return x.k === S.op; })[0];
-    frame(4, 'Confirmer le paiement', '<div class="card"><small>Récapitulatif</small>' +
+    frame(RE() ? 3 : 4, 'Confirmer le paiement', '<div class="card"><small>Récapitulatif</small>' +
       '<div class="rc32"><span>Formule</span><b>' + PL[S.plan].l + ' · ' + PL[S.plan].d + '</b></div>' +
       '<div class="rc32"><span>Opérateur</span><b>' + o.l + '</b></div>' + (S.code ? '<div class="rc32"><span>Code ambassadeur</span><b>' + esc(S.code) + '</b></div>' : '') +
       '<div class="rc32"><span>Montant</span><b>' + money(price(S.plan, S.cur), S.cur) + '</b></div></div>' +
@@ -174,7 +175,7 @@
       if (!validPhone(phone)) { msg.textContent = 'Numéro invalide. Exemple : +243 81 234 5678.'; return; }
       busy = true; go.disabled = true; msg.textContent = 'Envoi de la demande…';
       try {
-        var r = await fx({ phone: phone, method: S.op + (S.cur === 'CDF' ? '_CDF' : ''), plan: S.plan, ref_code: S.code });
+        var r = await fx({ phone: phone, method: S.op + (S.cur === 'CDF' ? '_CDF' : ''), plan: S.plan, ref_code: RE() ? '' : S.code });
         var j = {}; try { j = await r.json(); } catch (e) {}
         if (!r.ok || !j.order_reference) { msg.textContent = errText(r.status, j); busy = false; go.disabled = false; return; }
         waiting(j.order_reference, j.currency === 'CDF' ? fc(j.amount) : usd(j.amount), phone);
@@ -202,7 +203,7 @@
           return;
         }
         var a = await api('/rest/v1/rpc/cn_mon_acces', { m: 'POST', b: {} });
-        if (a && a.statut === 'valide') {
+        if ((rows && rows[0] && rows[0].status === 'completed') || (a && a.statut === 'valide' && !window.cnEarly32)) {
           app.innerHTML = head('Paiement confirmé') + '<div class="w32"><div class="card" style="text-align:center"><div class="ok32">✓</div><h3>Paiement confirmé</h3><p class="hint">Votre abonnement est actif. Ouverture de votre cahier…</p></div></div>';
           setTimeout(function () { if (typeof window.v6gate === 'function') window.v6gate(); }, 1200);
           return;
