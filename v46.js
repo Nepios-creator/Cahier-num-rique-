@@ -23,6 +23,8 @@
     var d = document.createElement('div'); d.id = 'd46';
     d.style.cssText = 'margin:12px 0;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--card);font-size:14px;text-align:center;line-height:1.45';
     d.innerHTML = '\u23f3 Votre abonnement est valable jusqu\u2019au <b>' + E(fr(END)) + '</b>';
+    d.insertAdjacentHTML('beforeend', '<div style="margin-top:8px;font-size:12.5px;opacity:.85">\ud83c\udf81 R\u00e9abonnez-vous avant cette date : +5 jours (1 mois), +10 jours (3 mois) ou +1 mois (1 an) offerts.</div><button id="e46" type="button" class="ch" style="margin-top:8px;width:100%;box-sizing:border-box;padding:10px 12px;font-size:15px">Se r\u00e9abonner maintenant</button>');
+    var eb = d.querySelector('#e46'); if (eb) eb.onclick = early;
     sh.parentNode.insertBefore(d, sh.nextSibling);
   }
 
@@ -58,9 +60,10 @@
     if (SHOWING || $$('#m46')) return; SHOWING = true;
     var days = (END - Date.now()) / DAY, o = document.createElement('div'); o.id = 'm46';
     o.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;z-index:99999;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:20px';
-    o.innerHTML = '<div style="max-width:420px;width:100%;box-sizing:border-box;background:var(--card);border-radius:20px;padding:22px 20px;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.35)"><div style="font-size:34px">\u23f3</div><h3 style="margin:8px 0 6px;font-size:18px">Votre abonnement se termine bient\u00f4t</h3><p style="margin:0 0 16px;font-size:15px;line-height:1.5">Il vous reste ' + reste(days) + '. Votre abonnement prend fin le <b>' + E(fr(END)) + '</b>. R\u00e9abonnez-vous avant cette date pour continuer \u00e0 utiliser pleinement votre cahier.</p><button id="k46" type="button" class="p" style="width:100%;padding:14px;font-size:16px">Compris</button></div>';
+    o.innerHTML = '<div style="max-width:420px;width:100%;box-sizing:border-box;background:var(--card);border-radius:20px;padding:22px 20px;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.35)"><div style="font-size:34px">\u23f3</div><h3 style="margin:8px 0 6px;font-size:18px">Votre abonnement se termine bient\u00f4t</h3><p style="margin:0 0 16px;font-size:15px;line-height:1.5">Il vous reste ' + reste(days) + '. Votre abonnement prend fin le <b>' + E(fr(END)) + '</b>. R\u00e9abonnez-vous avant cette date pour continuer \u00e0 utiliser pleinement votre cahier.</p><button id="k46" type="button" class="p" style="width:100%;padding:14px;font-size:16px">Compris</button><button id="r46" type="button" class="ch" style="width:100%;margin-top:8px;padding:12px;font-size:15px">Me r\u00e9abonner maintenant (jours offerts)</button></div>';
     document.body.appendChild(o);
     o.querySelector('#k46').onclick = function () { ack(st); o.remove(); SHOWING = false; };
+    o.querySelector('#r46').onclick = function () { ack(st); o.remove(); SHOWING = false; early(); };
   }
   async function init() {
     try {
@@ -69,7 +72,7 @@
       var a = await api('/rest/v1/rpc/cn_mon_abonnement', { m: 'POST', b: {} });
       var ms = a && a.acces_jusqu ? new Date(a.acces_jusqu).getTime() : 0;
       if (!ms) { END = 0; var p = $$('#p46'); if (p) p.remove(); var d = $$('#d46'); if (d) d.remove(); return; }
-      END = ms; PLAN = (a.plan_mois | 0) || 1;
+      END = ms; PLAN = (a.plan_mois | 0) || 1; window.cnReab32 = !!a.reabo;
       mount(); pill();
       if (!TICK) TICK = setInterval(tick, 1000);
       if (!OBS && typeof app !== 'undefined') { OBS = new MutationObserver(mount); OBS.observe(app, { childList: true }); }
@@ -77,6 +80,22 @@
       if (st !== null) { var k = acked(); if (k === null || st < k) modal(st); }
     } catch (e) {}
   }
+  function loadReab() {
+    return tok().then(function () { return api('/rest/v1/rpc/cn_mon_abonnement', { m: 'POST', b: {} }); }).then(function (a) { window.cnReab32 = !!(a && a.reabo); }).catch(function () {});
+  }
+  function early() {
+    window.cnEarly32 = true; window.cnReab32 = true;
+    try {
+      if (typeof window.adgOpt === 'function') return window.adgOpt();
+      if (window.cnPay32 && typeof window.cnPay32.open === 'function') return window.cnPay32.open();
+    } catch (e) {}
+  }
+  var W0 = window.v6wait;
+  if (typeof W0 === 'function') window.v6wait = function () {
+    window.cnEarly32 = false;
+    try { loadReab(); } catch (e) {}
+    return W0.apply(this, arguments);
+  };
   var G0 = window.v6gate;
   if (typeof G0 === 'function') window.v6gate = function () {
     var r = G0.apply(this, arguments);
