@@ -1,0 +1,150 @@
+/* cahier-demo.js — Comptes DÉMO (futurs ambassadeurs / managers). À charger EN DERNIER dans index.html.
+   Principe de sécurité : ce module n'agit QUE si le serveur confirme (rpc cn_demo_statut) que le compte connecté est un compte démo actif.
+   Pour tout autre compte (abonnés, ambassadeurs actuels, admin) il ne change rien : il passe la main aux fonctions d'origine.
+   Un compte démo reste « en attente » côté serveur : il ne peut donc PAS utiliser les clés IA des abonnés. Son IA passe par la fonction cn-demo (clés DEMO_*). */
+(function () {
+  'use strict';
+  var FN_DEMO = function () { return SB + '/functions/v1/cn-demo'; };
+  var rpc = function (name, b) { return api('/rest/v1/rpc/' + name, { m: 'POST', b: b || {} }); };
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  var fmt = function (t) { try { return new Date(t).toLocaleDateString('fr-FR'); } catch (e) { return ''; } };
+
+  /* ---------- 1) Cahier d'exemple (local uniquement) ---------- */
+  function exemple() {
+    var n = Date.now(), H = 3600000, d = 86400000;
+    function pg(i, chap, sujet, html, fav) { return { id: 'demo-p' + i, chap: chap, sujet: sujet, start: n - (6 - i) * d, end: n - (6 - i) * d + H, html: html, fav: !!fav, tags: ['démo'], u: n, d: 0, att: [], cpl: [] }; }
+    return [
+      { id: 'demo-c1', cours: 'Droit civil (exemple)', prof: 'Prof. Démo', color: '#6366f1', del: false, u: n, d: 0, pages: [
+        pg(1, 'Chapitre 1', 'La personnalité juridique', '<p>La personnalité juridique est l’aptitude à être titulaire de droits et d’obligations. Elle commence à la naissance et prend fin au décès.</p>', true),
+        pg(2, 'Chapitre 2', 'La capacité', '<p>La capacité de jouissance est l’aptitude à avoir des droits. La capacité d’exercice est l’aptitude à les exercer soi-même. Le mineur et l’incapable majeur ont une capacité d’exercice limitée.</p>'),
+        pg(3, 'Chapitre 3', 'Le domicile', '<p>Le domicile d’une personne est le lieu de son principal établissement. Il détermine notamment la juridiction compétente.</p>')] },
+      { id: 'demo-c2', cours: 'Économie générale (exemple)', prof: 'Prof. Démo', color: '#16a34a', del: false, u: n, d: 0, pages: [
+        pg(4, 'Chapitre 1', 'Offre et demande', '<p>Le prix d’équilibre se fixe à l’intersection de l’offre et de la demande. Quand la demande augmente, le prix tend à monter.</p>', true),
+        pg(5, 'Chapitre 2', 'L’inflation', '<p>L’inflation est la hausse générale et durable des prix. Elle réduit le pouvoir d’achat de la monnaie.</p>')] }
+    ];
+  }
+  function seed(force) {
+    var vide = !(D.c || []).filter(function (c) { return !c.del; }).length;
+    if (force || vide) { D.c = exemple(); D.bk = 0; try { raw(); } catch (e) { } }
+  }
+
+  /* ---------- 2) Bandeau « Mode démo » ---------- */
+  function bandeau() {
+    if (document.getElementById('cndemo-bar')) return;
+    var s = D.demo || {}, b = document.createElement('div');
+    b.id = 'cndemo-bar';
+    b.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:99999;background:#1e1b4b;color:#a3e635;font:600 12px/1.3 system-ui,sans-serif;padding:6px 10px;display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap';
+    b.innerHTML = '<span>MODE DÉMO · données non enregistrées · ' + esc(s.jours_restants) + ' j restants</span><button id="cndemo-reset" style="background:#a3e635;color:#1e1b4b;border:0;border-radius:8px;padding:3px 9px;font-weight:700">Réinitialiser la démo</button>';
+    document.body.appendChild(b);
+    document.body.style.paddingTop = '34px';
+    document.getElementById('cndemo-reset').onclick = function () {
+      if (!confirm('Remettre la démo à zéro (cahier d’exemple) ?')) return;
+      seed(true); try { home(); } catch (e) { }
+    };
+  }
+
+  /* ---------- 3) Entrée : débloquer UNIQUEMENT si le serveur confirme un compte démo actif ---------- */
+  var G0 = window.v6gate;
+  if (typeof G0 === 'function') {
+    window.v6gate = async function () {
+      var r = await G0.apply(this, arguments);
+      try {
+        if (typeof D === 'undefined' || !D.s || D.ok) return r;          // déjà validé (ou pas connecté) : on ne touche à rien
+        await tok();
+        var st = await rpc('cn_demo_statut');
+        if (st && st.demo === true) {
+          D.demo = st; D.stt = 'valide'; D.ok = 1; D.adm = false;         // déblocage LOCAL seulement (cn_profils reste en_attente)
+          seed(false); raw(); bandeau(); home();
+        } else if (st && st.desactive === true) {
+          D.demo = null;
+          app.innerHTML = '<p class=hint style="padding:60px 20px;text-align:center">Votre accès démo a été désactivé par l’administration.</p>';
+        }
+      } catch (e) { /* en cas de doute : comportement d'origine */ }
+      return r;
+    };
+  }
+
+  /* ---------- 4) Aucune sauvegarde en ligne pour un compte démo ---------- */
+  var S0 = window.sync;
+  if (typeof S0 === 'function') {
+    window.sync = function () { if (typeof D !== 'undefined' && D.demo) return Promise.resolve(); return S0.apply(this, arguments); };
+  }
+
+  /* ---------- 5) IA : « Demande à ton cahier » via cn-demo (clés séparées) ; autres fonctions pas encore branchées ---------- */
+  var C0 = window.cnxCall;
+  if (typeof C0 === 'function') {
+    window.cnxCall = async function (fn, body) {
+      if (typeof D === 'undefined' || !D.demo) return C0.apply(this, arguments);
+      if (fn !== 'cn-demande') return { error: 'demo_bientot' };
+      if (!navigator.onLine) throw new Error('hors_ligne');
+      await tok();
+      var payload = body && body.peek ? { action: 'statut' } : { action: 'demande', notebook_id: body.notebook_id, question: body.question, lang: body.lang, passages: body.passages };
+      var r = await fetch(FN_DEMO(), { method: 'POST', headers: Object.assign({}, stH(), { 'Content-Type': 'application/json' }), body: JSON.stringify(payload) });
+      var j = {}; try { j = await r.json(); } catch (e) { }
+      if (!r.ok && !j.error) j.error = 'erreur_' + r.status;
+      return j;
+    };
+  }
+  var E0 = window.cnxErr;
+  if (typeof E0 === 'function') {
+    window.cnxErr = function (c) {
+      var code = typeof c === 'string' ? c : (c && (c.code || c.message)) || '';
+      if (code === 'demo_bientot') return 'Cette fonction n’est pas encore disponible dans la démo.';
+      if (code === 'demo_inactif') return 'Votre accès démo a expiré ou a été désactivé.';
+      if (code === 'limite_atteinte' && typeof D !== 'undefined' && D.demo) return 'Limite de la démo atteinte pour aujourd’hui (25 questions).';
+      return E0.apply(this, arguments);
+    };
+  }
+
+  /* ---------- 6) Écran administrateur : section « Comptes démo » (admin seulement) ---------- */
+  var A0 = window.v6admin;
+  if (typeof A0 === 'function') {
+    window.v6admin = async function () {
+      var r = await A0.apply(this, arguments);
+      try { await rendreAdmin(); } catch (e) { }
+      return r;
+    };
+  }
+  async function rendreAdmin() {
+    if (typeof D === 'undefined' || !D.adm) return;                       // rien pour les non-admin (et le serveur refuse de toute façon)
+    var base = document.getElementById('v6a'); if (!base || !base.parentNode) return;
+    var box = document.getElementById('cndemo'); if (!box) { box = document.createElement('div'); box.id = 'cndemo'; box.className = 'rs'; base.parentNode.insertBefore(box, base); }
+    var comptes = await rpc('cn_admin_demo_liste'), attente = await rpc('cn_admin_demo_attente');
+    var h = '<h3 style="margin:8px 0">🎬 Comptes démo (30 jours)</h3>';
+    h += '<p class=hint>Ajouter un futur ambassadeur / manager (activé à sa première connexion) :</p>';
+    h += '<div style="display:flex;gap:6px;flex-wrap:wrap"><input id="cndemo-mail" type="email" placeholder="e-mail" style="flex:1;min-width:160px"><select id="cndemo-role"><option value="ambassadeur">Ambassadeur</option><option value="manager">Manager</option></select><button class=ch id="cndemo-add">Ajouter</button></div>';
+    h += '<div style="margin:8px 0;display:flex;gap:6px;flex-wrap:wrap"><button class=ch id="cndemo-renew-all">Renouveler 30 j (tous les actifs)</button><button class=ch id="cndemo-renew-sel">Renouveler 30 j (sélection)</button></div>';
+    h += '<div id="cndemo-l">';
+    (comptes || []).forEach(function (c) {
+      var exp = new Date(c.expire_le) < new Date();
+      h += '<div class=rs style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><input type=checkbox class="cndemo-sel" value="' + esc(c.user_id) + '"><b>' + esc(c.email) + '</b> <span class=hint>' + esc(c.role) + ' · ' + (c.desactive_par_admin ? 'DÉSACTIVÉ' : (exp ? 'expiré le ' : 'jusqu’au ') + fmt(c.expire_le)) + '</span><button class=ch data-off="' + (c.desactive_par_admin ? 0 : 1) + '" data-id="' + esc(c.user_id) + '">' + (c.desactive_par_admin ? 'Réactiver' : 'Désactiver') + '</button></div>';
+    });
+    (attente || []).forEach(function (a) { h += '<div class=rs><b>' + esc(a.email) + '</b> <span class=hint>' + esc(a.role) + ' · en attente de première connexion</span></div>'; });
+    if (!(comptes || []).length && !(attente || []).length) h += '<p class=hint>Aucun compte démo pour l’instant.</p>';
+    h += '</div>';
+    box.innerHTML = h;
+    var recharger = function () { rendreAdmin().catch(function () { }); };
+    document.getElementById('cndemo-add').onclick = async function () {
+      var m = document.getElementById('cndemo-mail').value.trim(); if (!m) return;
+      try { await rpc('cn_admin_demo_ajouter', { p_email: m, p_role: document.getElementById('cndemo-role').value }); } catch (e) { alert('Échec de l’ajout.'); }
+      recharger();
+    };
+    document.getElementById('cndemo-renew-all').onclick = async function () {
+      if (!confirm('Renouveler de 30 jours TOUS les comptes démo actifs ?')) return;
+      try { var n = await rpc('cn_admin_demo_renouveler', { p_ids: null }); alert(n + ' compte(s) renouvelé(s).'); } catch (e) { alert('Échec.'); }
+      recharger();
+    };
+    document.getElementById('cndemo-renew-sel').onclick = async function () {
+      var ids = [].map.call(box.querySelectorAll('.cndemo-sel:checked'), function (x) { return x.value; });
+      if (!ids.length) { alert('Sélectionnez au moins un compte.'); return; }
+      try { var n = await rpc('cn_admin_demo_renouveler', { p_ids: ids }); alert(n + ' compte(s) renouvelé(s).'); } catch (e) { alert('Échec.'); }
+      recharger();
+    };
+    [].forEach.call(box.querySelectorAll('button[data-id]'), function (b) {
+      b.onclick = async function () {
+        try { await rpc('cn_admin_demo_desactiver', { p_id: b.getAttribute('data-id'), p_off: b.getAttribute('data-off') === '1' }); } catch (e) { alert('Échec.'); }
+        recharger();
+      };
+    });
+  }
+})();
