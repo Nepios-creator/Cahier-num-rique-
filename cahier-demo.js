@@ -123,7 +123,7 @@
     });
     (attente || []).forEach(function (a) { h += '<div class=rs><b>' + esc(a.email) + '</b> <span class=hint>' + esc(a.role) + ' · en attente de première connexion</span></div>'; });
     if (!(comptes || []).length && !(attente || []).length) h += '<p class=hint>Aucun compte démo pour l’instant.</p>';
-    h += '</div>';
+    h += '</div></details>';
     box.innerHTML = h;
     var recharger = function () { rendreAdmin().catch(function () { }); };
     document.getElementById('cndemo-add').onclick = async function () {
