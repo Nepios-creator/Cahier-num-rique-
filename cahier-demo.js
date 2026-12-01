@@ -111,7 +111,8 @@
     var base = document.getElementById('v6a'); if (!base || !base.parentNode) return;
     var box = document.getElementById('cndemo'); if (!box) { box = document.createElement('div'); box.id = 'cndemo'; box.className = 'rs'; base.parentNode.insertBefore(box, base); }
     var comptes = await rpc('cn_admin_demo_liste'), attente = await rpc('cn_admin_demo_attente');
-    var h = '<h3 style="margin:8px 0">🎬 Comptes démo (30 jours)</h3>';
+    var dt = box.querySelector('details'), ouvert = !!(dt && dt.open);
+    var h = '<details id="cndemo-d"' + (ouvert ? ' open' : '') + '><summary style="cursor:pointer;font-weight:700;font-size:16px;margin:8px 0;padding:6px 0">🎬 Comptes démo (30 jours) <span class=hint style="font-weight:400">· ' + (comptes || []).length + ' actif(s) · ' + (attente || []).length + ' en attente</span></summary>';
     h += '<p class=hint>Ajouter un futur ambassadeur / manager (activé à sa première connexion) :</p>';
     h += '<div style="display:flex;gap:6px;flex-wrap:wrap"><input id="cndemo-mail" type="email" placeholder="e-mail" style="flex:1;min-width:160px"><select id="cndemo-role"><option value="ambassadeur">Ambassadeur</option><option value="manager">Manager</option></select><button class=ch id="cndemo-add">Ajouter</button></div>';
     h += '<div style="margin:8px 0;display:flex;gap:6px;flex-wrap:wrap"><button class=ch id="cndemo-renew-all">Renouveler 30 j (tous les actifs)</button><button class=ch id="cndemo-renew-sel">Renouveler 30 j (sélection)</button></div>';
@@ -122,7 +123,7 @@
     });
     (attente || []).forEach(function (a) { h += '<div class=rs><b>' + esc(a.email) + '</b> <span class=hint>' + esc(a.role) + ' · en attente de première connexion</span></div>'; });
     if (!(comptes || []).length && !(attente || []).length) h += '<p class=hint>Aucun compte démo pour l’instant.</p>';
-    h += '</div>';
+    h += '</div></details>';
     box.innerHTML = h;
     var recharger = function () { rendreAdmin().catch(function () { }); };
     document.getElementById('cndemo-add').onclick = async function () {
