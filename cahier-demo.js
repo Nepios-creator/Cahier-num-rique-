@@ -49,7 +49,8 @@
     window.v6gate = async function () {
       var r = await G0.apply(this, arguments);
       try {
-        if (typeof D === 'undefined' || !D.s || D.ok) return r;          // déjà validé (ou pas connecté) : on ne touche à rien
+        if (typeof D === 'undefined' || !D.s) return r;
+        if (D.ok) { if (D.demo) { D.demo = null; var bb = document.getElementById('cndemo-bar'); if (bb) bb.remove(); document.body.style.paddingTop = ''; } return r; }   // validé par le serveur : on ne touche à rien
         await tok();
         var st = await rpc('cn_demo_statut');
         if (st && st.demo === true) {
