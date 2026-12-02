@@ -125,7 +125,7 @@
         '<div class="pr32"><b>' + money(price(k, S.cur), S.cur) + '</b><small>' + (a != null ? '≈ ' + money(a, alt) : '') + '</small></div></div>';
     }).join('');
     frame(1, 'Choisissez votre formule', '<div class="seg32"><button data-c="CDF" class="' + (S.cur === 'CDF' ? 'on' : '') + '">Francs (FC)</button><button data-c="USD" class="' + (S.cur === 'USD' ? 'on' : '') + '">Dollars ($)</button></div>' +
-      cards + '<p class="hint">' + (Q && Q.rate ? 'Taux : 1 $ = ' + fc(Q.rate) + '. ' : '') + 'Les montants en dollars sont calculés à ce taux.' + (Q && Q.ancien ? ' Votre ancien tarif est conservé pour tout paiement avant le 1er mars 2027.' : '') + '</p><button class="p" id="n32">Continuer</button><button id="b32">Retour</button>');
+      cards + '<p class="hint">' + (Q && Q.rate ? 'Taux : 1 $ = ' + fc(Q.rate) + '. ' : '') + 'Les montants en dollars sont calculés à ce taux.' + (Q && Q.ancien ? ' Votre ancien tarif est conservé pour vos ' + (Q.ancien_restant > 1 ? Q.ancien_restant + ' prochains réabonnements' : 'prochain réabonnement') + '.' : '') + '</p><button class="p" id="n32">Continuer</button><button id="b32">Retour</button>');
     Array.prototype.forEach.call(document.querySelectorAll('.seg32 button'), function (b) { b.onclick = function () { S.cur = b.getAttribute('data-c'); st1(); }; });
     Array.prototype.forEach.call(document.querySelectorAll('.pl32'), function (c) { c.onclick = function () { S.plan = c.getAttribute('data-k'); st1(); }; });
     on('#n32', RE() ? st3 : st2); on('#b32', window.cnEarly32 ? function () { if (typeof home === 'function') home(); } : home0);
