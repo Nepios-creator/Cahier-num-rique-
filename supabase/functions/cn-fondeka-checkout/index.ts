@@ -71,6 +71,7 @@ Deno.serve(async (req) => {
     const method = String(b.method || "");                       // nom exact du catalogue Fondeka
     const planKey = String(b.plan || "m");
     const code = String(b.ref_code || "").trim().toUpperCase();   // code ambassadeur, facultatif
+    const espace = String(b.espace || "") === "carnet" ? "carnet" : "cahier";   // espace payé : Cahier (étudiants) ou Carnet (bureau)
     if (!/^\+[1-9][0-9]{7,14}$/.test(phone)) return json({ error: "telephone_invalide" }, 400);
     if (!METHODS_CDF.has(method) && !METHODS_USD.has(method)) return json({ error: "moyen_invalide" }, 400);
     if (!PLANS[planKey]) return json({ error: "formule_invalide" }, 400);
