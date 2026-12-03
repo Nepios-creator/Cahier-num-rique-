@@ -96,6 +96,7 @@ Deno.serve(async (req) => {
       .insert({
         user_id: user.id, order_reference: order, amount: price, currency: cur,
         months: PLANS[planKey].months, ambassador_code: code || null, phone,
+        ...(espace === "carnet" ? { espace } : {}),   // colonne ajoutée par la migration du Carnet ; rien n'est envoyé pour le Cahier
       }).select("id").single();
     if (e1 || !row) return json({ error: "erreur", detail: "enregistrement" }, 500);
 
