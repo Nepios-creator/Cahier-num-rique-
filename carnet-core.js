@@ -152,6 +152,7 @@
     if (!logged()) { T('Connectez-vous pour utiliser le Carnet intelligent'); if (typeof window.menu === 'function') window.menu(); return; }
     var r = root(); CC.load(); theme(); r.innerHTML = '<div style="margin:auto;text-align:center;color:var(--mu)">Ouverture du carnet…</div>';
     var a = await CC.acces();
+    if (CC.ADMIN_ONLY && !a.admin) { r.hidden = true; document.body.style.overflow = ''; return T('Le Carnet intelligent sera bientôt disponible.'); }
     if (!a.actif) { CC.access = a; r.innerHTML = ''; shell(); return CC.go('paywall', '', true); }
     CC.access = a; await CC.pull(); r.innerHTML = ''; shell(); theme(); CC.go('accueil', '', true); if (CC.armReminders) CC.armReminders();
   };
