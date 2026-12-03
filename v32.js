@@ -159,7 +159,7 @@
   function st4() {
     RUN++;
     var o = OPS.filter(function (x) { return x.k === S.op; })[0];
-    frame(RE() ? 3 : 4, 'Confirmer le paiement', '<div class="card"><small>Récapitulatif</small>' +
+    frame(RE() ? 3 : 4, 'Confirmer le paiement', '<div class="card"><small>Récapitulatif</small>' + (window.cnEspace32 === 'carnet' ? '<div class="rc32"><span>Espace</span><b>💼 CARNET intelligent (bureau)</b></div>' : '') +
       '<div class="rc32"><span>Formule</span><b>' + PL[S.plan].l + ' · ' + PL[S.plan].d + '</b></div>' +
       '<div class="rc32"><span>Opérateur</span><b>' + o.l + '</b></div>' + (S.code ? '<div class="rc32"><span>Code ambassadeur</span><b>' + esc(S.code) + '</b></div>' : '') +
       '<div class="rc32"><span>Montant</span><b>' + money(price(S.plan, S.cur), S.cur) + '</b></div></div>' +
