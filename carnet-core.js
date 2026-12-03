@@ -5,6 +5,7 @@
   'use strict';
   if (window.CC && window.CC.core) return;
   var CC = window.CC = window.CC || {}; CC.core = 1;
+  CC.ADMIN_ONLY = true;   /* phase pilote : réservé aux comptes administrateurs ; passer à false pour ouvrir à tous les abonnés */
   var ACT = {}, FORM = {}, INP = {}, VIEWS = {}, S = null, tm = 0, cur = { v: 'accueil', a: '' }, HIST = [];
   var esc = CC.esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var uid = CC.uid = function () { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); };
