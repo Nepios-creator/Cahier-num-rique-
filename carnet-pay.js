@@ -50,7 +50,7 @@
   /* Comptes sans accès Cahier : l'écran d'attente devient le choix d'espace */
   var ow = window.v6wait;
   window.v6wait = function () {
-    try { if (window.cnEspace32 === 'carnet' || (typeof D !== 'undefined' && D && D.stt === 'suspendu')) return ow ? ow.apply(this, arguments) : undefined; } catch (e) {}
+    try { if (CC.ADMIN_ONLY || window.cnEspace32 === 'carnet' || (typeof D !== 'undefined' && D && D.stt === 'suspendu')) return ow ? ow.apply(this, arguments) : undefined; } catch (e) {}
     return chooser();
   };
 
