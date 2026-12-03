@@ -59,9 +59,11 @@
   }
   window.adgAide = open;
   function mount() {
-    if (document.getElementById('adgHelp')) return; var b = document.createElement('button'); b.id = 'adgHelp'; b.textContent = '💬 Aide'; b.setAttribute('aria-label', 'Besoin d\u2019aide ?');
-    b.style.cssText = 'position:fixed;right:12px;bottom:84px;z-index:9999;border:0;border-radius:24px;padding:10px 16px;background:#0b1f3c;color:#a3e635;font-weight:700;width:auto;box-shadow:0 4px 14px rgba(0,0,0,.3);cursor:pointer';
+    if (document.getElementById('adgHelp')) return; var b = document.createElement('button'); b.id = 'adgHelp'; b.textContent = '?'; b.title = 'Aide'; b.setAttribute('aria-label', 'Besoin d\u2019aide ?');
+    b.style.cssText = 'position:fixed;left:0;top:62%;z-index:9999;width:22px;height:46px;min-width:0;margin:0;padding:0;border:0;border-radius:0 12px 12px 0;background:#0b1f3c;color:#a3e635;font-weight:700;font-size:14px;opacity:.28;cursor:pointer;box-shadow:none';
     b.onclick = open; document.body.appendChild(b);
+    document.addEventListener('focusin', function (e) { var t = e.target; if (t && /INPUT|TEXTAREA|SELECT/.test(t.tagName) && !(t.closest && t.closest('#adgF'))) b.style.display = 'none'; });
+    document.addEventListener('focusout', function () { setTimeout(function () { b.style.display = ''; }, 250); });
   }
   if (document.body) mount(); else document.addEventListener('DOMContentLoaded', mount);
 })();
