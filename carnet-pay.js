@@ -73,7 +73,8 @@
     try {
       if (window.cnEspace32 === 'carnet') setEsp('cahier');
       var ag = document.querySelector('#app button[onclick="agenda()"]');
-      if (ag && !document.getElementById('cc-btn') && (!CC.ADMIN_ONLY || (typeof D !== 'undefined' && D && D.adm))) { var b = document.createElement('button'); b.id = 'cc-btn'; b.title = 'Carnet intelligent (espace bureau)'; b.textContent = '💼'; b.setAttribute('onclick', 'carnetOpen()'); ag.parentNode.insertBefore(b, ag); }
+      var ib = document.getElementById('v6ib'), ref = ib || ag;   /* même rangée et même style que 📥 (notes reçues) et 📅 (horaires) */
+      if (ref && ref.parentNode && !document.getElementById('cc-btn') && (!CC.ADMIN_ONLY || (typeof D !== 'undefined' && D && D.adm))) { var b = document.createElement('button'); b.id = 'cc-btn'; b.title = 'Carnet intelligent (espace bureau)'; b.textContent = '💼'; b.setAttribute('onclick', 'carnetOpen()'); if (ref.className) b.className = ref.className; var st = ref.getAttribute('style'); if (st) b.setAttribute('style', st); ref.parentNode.insertBefore(b, ib ? ib.nextSibling : ag); }
     } catch (e) {}
     return r;
   };
