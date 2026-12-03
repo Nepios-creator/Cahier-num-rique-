@@ -65,5 +65,16 @@
     document.addEventListener('focusin', function (e) { var t = e.target; if (t && /INPUT|TEXTAREA|SELECT/.test(t.tagName) && !(t.closest && t.closest('#adgF'))) b.style.display = 'none'; });
     document.addEventListener('focusout', function () { setTimeout(function () { b.style.display = ''; }, 250); });
   }
-  if (document.body) mount(); else document.addEventListener('DOMContentLoaded', mount);
+  /* Le bouton Aide est placé dans le menu, juste au-dessus de « Revoir le guide » (plus de bouton flottant). */
+  function place() {
+    var list = document.querySelectorAll('button');
+    for (var i = 0; i < list.length; i++) {
+      var t = list[i];
+      if (!/Revoir le guide/.test(t.textContent) || (t.previousElementSibling && t.previousElementSibling.id === 'adgHelp')) continue;
+      var b = document.createElement('button'); b.id = 'adgHelp'; b.type = 'button'; b.textContent = '💬 Aide'; b.setAttribute('aria-label', 'Besoin d\u2019aide ?');
+      b.style.cssText = 'display:block;width:auto;min-width:0;margin:10px auto;padding:7px 18px;font-size:13px;border-radius:999px;box-shadow:none';
+      b.onclick = open; t.parentNode.insertBefore(b, t);
+    }
+  }
+  try { new MutationObserver(place).observe(document.body || document.documentElement, { childList: true, subtree: true }); place(); } catch (e) { /* ignoré */ }
 })();
