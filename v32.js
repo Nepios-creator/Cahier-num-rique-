@@ -63,7 +63,7 @@
       return fetch(SB + '/functions/v1/cn-fondeka-checkout', {
         method: 'POST',
         headers: { apikey: KEY, Authorization: 'Bearer ' + D.s.access_token, 'Content-Type': 'application/json' },
-        body: JSON.stringify(body)
+        body: JSON.stringify(window.cnEspace32 === 'carnet' ? Object.assign({ espace: 'carnet' }, body) : body)   /* Carnet : l'espace est transmis, sinon rien ne change */
       });
     });
   }
@@ -159,7 +159,7 @@
   function st4() {
     RUN++;
     var o = OPS.filter(function (x) { return x.k === S.op; })[0];
-    frame(RE() ? 3 : 4, 'Confirmer le paiement', '<div class="card"><small>Récapitulatif</small>' +
+    frame(RE() ? 3 : 4, 'Confirmer le paiement', '<div class="card"><small>Récapitulatif</small>' + (window.cnEspace32 === 'carnet' ? '<div class="rc32"><span>Espace</span><b>💼 CARNET intelligent (bureau)</b></div>' : '') +
       '<div class="rc32"><span>Formule</span><b>' + PL[S.plan].l + ' · ' + PL[S.plan].d + '</b></div>' +
       '<div class="rc32"><span>Opérateur</span><b>' + o.l + '</b></div>' + (S.code ? '<div class="rc32"><span>Code ambassadeur</span><b>' + esc(S.code) + '</b></div>' : '') +
       '<div class="rc32"><span>Montant</span><b>' + money(price(S.plan, S.cur), S.cur) + '</b></div></div>' +
@@ -204,7 +204,7 @@
         }
         var a = await api('/rest/v1/rpc/cn_mon_acces', { m: 'POST', b: {} });
         if ((rows && rows[0] && rows[0].status === 'completed') || (a && a.statut === 'valide' && !window.cnEarly32)) {
-          app.innerHTML = head('Paiement confirmé') + '<div class="w32"><div class="card" style="text-align:center"><div class="ok32">✓</div><h3>Paiement confirmé</h3><p class="hint">Votre abonnement est actif. Ouverture de votre cahier…</p></div></div>';
+          app.innerHTML = head('Paiement confirmé') + '<div class="w32"><div class="card" style="text-align:center"><div class="ok32">✓</div><h3>Paiement confirmé</h3><p class="hint">Votre abonnement est actif. Ouverture de votre ' + (window.cnEspace32 === 'carnet' ? 'carnet' : 'cahier') + '…</p></div></div>';
           setTimeout(function () { if (typeof window.v6gate === 'function') window.v6gate(); }, 1200);
           return;
         }

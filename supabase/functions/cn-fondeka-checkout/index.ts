@@ -71,6 +71,7 @@ Deno.serve(async (req) => {
     const method = String(b.method || "");                       // nom exact du catalogue Fondeka
     const planKey = String(b.plan || "m");
     const code = String(b.ref_code || "").trim().toUpperCase();   // code ambassadeur, facultatif
+    const espace = String(b.espace || "") === "carnet" ? "carnet" : "cahier";   // espace payé : Cahier (étudiants) ou Carnet (bureau)
     if (!/^\+[1-9][0-9]{7,14}$/.test(phone)) return json({ error: "telephone_invalide" }, 400);
     if (!METHODS_CDF.has(method) && !METHODS_USD.has(method)) return json({ error: "moyen_invalide" }, 400);
     if (!PLANS[planKey]) return json({ error: "formule_invalide" }, 400);
@@ -95,6 +96,7 @@ Deno.serve(async (req) => {
       .insert({
         user_id: user.id, order_reference: order, amount: price, currency: cur,
         months: PLANS[planKey].months, ambassador_code: code || null, phone,
+        ...(espace === "carnet" ? { espace } : {}),   // colonne ajoutée par la migration du Carnet ; rien n'est envoyé pour le Cahier
       }).select("id").single();
     if (e1 || !row) return json({ error: "erreur", detail: "enregistrement" }, 500);
 
