@@ -22,6 +22,21 @@
   }
   setTimeout(sync, 4000); setInterval(sync, 20000);
 
+  /* ---- Messages du service client : notification dans le Cahier ---- */
+  var unread = 0, bannerOff = false;
+  function dot() { var b = document.getElementById('adgHelp'); if (b) b.textContent = unread ? '💬 Aide ●' : '💬 Aide'; }
+  function banner() {
+    if (bannerOff || !unread || document.getElementById('adgBn')) return;
+    var d = document.createElement('div'); d.id = 'adgBn';
+    d.style.cssText = 'position:fixed;left:10px;right:10px;top:10px;z-index:99998;background:#0b1f3c;color:#fff;border-left:5px solid #a3e635;border-radius:12px;padding:10px 12px;font:14px system-ui,sans-serif;display:flex;gap:10px;align-items:center;box-shadow:0 6px 20px rgba(0,0,0,.3)';
+    d.innerHTML = '<span style="flex:1;cursor:pointer">📩 L\u2019équipe ADG vous a écrit. <u>Lire le message</u></span><button type="button" aria-label="Fermer" style="background:none;border:0;color:#fff;font-size:20px;width:auto;margin:0;padding:0 6px;box-shadow:none">×</button>';
+    d.firstChild.onclick = function () { d.remove(); open(); };
+    d.lastChild.onclick = function () { bannerOff = true; d.remove(); };
+    document.body.appendChild(d);
+  }
+  function poll() { var em = email(); if (!em) return; rpc('bureau_client_inbox', { p_product: P, p_email: em }).then(function (rows) { unread = (rows || []).filter(function (r) { return !r.read_at; }).length; dot(); banner(); }).catch(function () {}); }
+  setTimeout(poll, 6000); setInterval(poll, 45000);
+
   /* ---- Bouton et fenêtre d'aide ---- */
   var PROBLEMS = [
     ['Je n\u2019arrive pas à me connecter', 'Je n\u2019arrive pas à me connecter à mon compte.'],
@@ -42,6 +57,13 @@
       '<button id="adgB" style="width:100%;padding:12px;border:0;border-radius:10px;background:#a3e635;color:#0b1f3c;font-weight:700;font-size:15px;cursor:pointer">Envoyer</button><button type="button" id="adgX" style="width:100%;padding:10px;margin-top:6px;border:1px solid #cbd5e1;background:#fff;color:#0b1f3c;border-radius:10px;cursor:pointer">Fermer</button></form></div>';
     document.body.appendChild(m);
     var q = function (s) { return m.querySelector(s); };
+    rpc('bureau_client_inbox', { p_product: P, p_email: email() }).then(function (rows) {
+      if (!rows || !rows.length) return;
+      var d = document.createElement('div');
+      d.innerHTML = '<div style="background:#ecfccb;border-radius:10px;padding:10px;margin-bottom:10px;font-size:14px"><b>📩 Messages de l\u2019équipe ADG</b>' + rows.map(function (r) { return '<div style="margin-top:8px;border-top:1px solid #bef264;padding-top:6px"><small style="color:#475569">' + new Date(r.created_at).toLocaleString('fr-FR') + '</small><br>' + E(r.body) + '</div>'; }).join('') + '</div>';
+      q('#adgAns').parentNode.insertBefore(d, q('#adgAns'));
+      if (rows.some(function (r) { return !r.read_at; })) rpc('bureau_client_ack', { p_product: P, p_email: email() }).then(function () { unread = 0; dot(); var bn = document.getElementById('adgBn'); if (bn) bn.remove(); }).catch(function () {});
+    }).catch(function () {});
     m.querySelectorAll('[data-i]').forEach(function (b) { b.onclick = function () { var p = PROBLEMS[+b.dataset.i]; cat = p[0]; q('#adgM').value = p[1]; q('#adgM').focus(); }; });
     q('#adgX').onclick = function () { m.remove(); };
     if (last) rpc('bureau_ticket_status', { p_id: last }).then(function (d) {
@@ -73,7 +95,7 @@
       if (!/Revoir le guide/.test(t.textContent) || (t.previousElementSibling && t.previousElementSibling.id === 'adgHelp')) continue;
       var b = document.createElement('button'); b.id = 'adgHelp'; b.type = 'button'; b.textContent = '💬 Aide'; b.setAttribute('aria-label', 'Besoin d\u2019aide ?');
       b.style.cssText = 'display:block;width:auto;min-width:0;margin:10px auto;padding:7px 18px;font-size:13px;border-radius:999px;box-shadow:none';
-      b.onclick = open; t.parentNode.insertBefore(b, t);
+      b.onclick = open; t.parentNode.insertBefore(b, t); dot();
     }
   }
   try { new MutationObserver(place).observe(document.body || document.documentElement, { childList: true, subtree: true }); place(); } catch (e) { /* ignoré */ }
