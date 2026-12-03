@@ -204,7 +204,7 @@
         }
         var a = await api('/rest/v1/rpc/cn_mon_acces', { m: 'POST', b: {} });
         if ((rows && rows[0] && rows[0].status === 'completed') || (a && a.statut === 'valide' && !window.cnEarly32)) {
-          app.innerHTML = head('Paiement confirmé') + '<div class="w32"><div class="card" style="text-align:center"><div class="ok32">✓</div><h3>Paiement confirmé</h3><p class="hint">Votre abonnement est actif. Ouverture de votre cahier…</p></div></div>';
+          app.innerHTML = head('Paiement confirmé') + '<div class="w32"><div class="card" style="text-align:center"><div class="ok32">✓</div><h3>Paiement confirmé</h3><p class="hint">Votre abonnement est actif. Ouverture de votre ' + (window.cnEspace32 === 'carnet' ? 'carnet' : 'cahier') + '…</p></div></div>';
           setTimeout(function () { if (typeof window.v6gate === 'function') window.v6gate(); }, 1200);
           return;
         }
