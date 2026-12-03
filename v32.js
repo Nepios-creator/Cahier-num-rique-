@@ -63,7 +63,7 @@
       return fetch(SB + '/functions/v1/cn-fondeka-checkout', {
         method: 'POST',
         headers: { apikey: KEY, Authorization: 'Bearer ' + D.s.access_token, 'Content-Type': 'application/json' },
-        body: JSON.stringify(body)
+        body: JSON.stringify(window.cnEspace32 === 'carnet' ? Object.assign({ espace: 'carnet' }, body) : body)   /* Carnet : l'espace est transmis, sinon rien ne change */
       });
     });
   }
