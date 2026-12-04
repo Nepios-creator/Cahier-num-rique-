@@ -26,7 +26,7 @@
     await tok();
     var r = await fetch(SB + '/functions/v1/cn-carnet', { method: 'POST', headers: { apikey: KEY, Authorization: 'Bearer ' + D.s.access_token, 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ action: action }, body)) });
     var j = {}; try { j = await r.json(); } catch (e) {}
-    if (!r.ok) throw new Error(j.error || ('http_' + r.status));
+    if (!r.ok) { var er = new Error(j.error || ('http_' + r.status)); er.detail = j.detail; throw er; }
     return j;
   };
   var errTxt = function (e) {
