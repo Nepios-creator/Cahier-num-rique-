@@ -56,23 +56,38 @@
       clearTimeout(tm); if (j && j.rates && j.rates.CDF) { fx = { rates: j.rates, t: Date.now() }; jset('carnet-fx', fx); done(false); } else done(true);
     }).catch(function () { clearTimeout(tm); done(true); });
   }
+  var fxMan = function () { return jget('carnet-fx-man', {}); };
+  var fxNum = function (s) { var v = parseFloat(String(s == null ? '' : s).replace(/\s/g, '').replace(',', '.')); return isFinite(v) && v > 0 ? v : 0; };
+  var fxFmt = function (v, d) { return new Intl.NumberFormat('fr-FR', { maximumFractionDigits: d == null ? 4 : d }).format(v); };
   function devise(el) {
+    fxs.pair = fxs.f + '>' + fxs.to;
     el.innerHTML = '<div class="cc-card"><label class="cc-mut">Montant<input id="fx-a" inputmode="decimal" value="' + esc(fxs.a) + '" data-i="fxi"></label>' +
       '<div style="display:flex;gap:8px;align-items:end;margin-top:8px"><label class="cc-mut" style="flex:1">De<select id="fx-f" data-i="fxi">' + CUR.map(function (c) { return '<option' + (c === fxs.f ? ' selected' : '') + '>' + c + '</option>'; }).join('') + '</select></label><button class="cc-ib" data-a="fxsw" style="margin-bottom:2px">⇄</button>' +
       '<label class="cc-mut" style="flex:1">Vers<select id="fx-t" data-i="fxi">' + CUR.map(function (c) { return '<option' + (c === fxs.to ? ' selected' : '') + '>' + c + '</option>'; }).join('') + '</select></label></div></div>' +
+      '<div class="cc-card"><label class="cc-mut">Taux manuel (facultatif)<input id="fx-m" inputmode="decimal" placeholder="Laisser vide = taux automatique" value="' + esc(fxMan()[fxs.pair] || '') + '" data-i="fxi"></label><div class="cc-mut" id="fx-ml" style="font-size:12px;margin-top:4px"></div></div>' +
       '<div class="cc-card" style="text-align:center"><div id="fx-r" style="font-size:30px">…</div><div class="cc-mut" id="fx-n">Chargement des taux…</div></div>';
     loadFx(function (err) { fxShow(err); });
   }
   function fxShow(err) {
-    var r = $('#fx-r'); if (!r) return; fxs.a = $('#fx-a').value; fxs.f = $('#fx-f').value; fxs.to = $('#fx-t').value; var n = $('#fx-n');
-    if (!fx.rates) { r.textContent = '—'; n.textContent = 'Taux indisponibles (aucune connexion et aucune copie).'; return; }
+    var r = $('#fx-r'); if (!r) return; fxs.a = $('#fx-a').value; fxs.f = $('#fx-f').value; fxs.to = $('#fx-t').value;
+    var n = $('#fx-n'), mi = $('#fx-m'), ml = $('#fx-ml'), pk = fxs.f + '>' + fxs.to, man = fxMan();
+    if (pk !== fxs.pair) { fxs.pair = pk; mi.value = man[pk] || ''; }   /* autre paire : on recharge son taux manuel */
+    else { var raw = mi.value.trim(); if (!raw) { delete man[pk]; jset('carnet-fx-man', man); } else if (fxNum(raw)) { man[pk] = raw; jset('carnet-fx-man', man); } }
+    var m = fxNum(mi.value), rf = fx.rates && fx.rates[fxs.f], rt = fx.rates && fx.rates[fxs.to], auto = rf && rt ? rt / rf : 0;
+    ml.textContent = auto ? 'Taux automatique : 1 ' + fxs.f + ' = ' + fxFmt(auto) + ' ' + fxs.to + (m ? ' · c’est le vôtre qui est utilisé' : '') : (m ? '' : 'Taux automatique indisponible : saisissez le taux ci-dessus.');
+    if (!m && !fx.rates) { r.textContent = '—'; n.textContent = 'Taux indisponibles (aucune connexion et aucune copie). Saisissez un taux manuel.'; return; }
     var a = parseFloat(String(fxs.a).replace(/\s/g, '').replace(',', '.')); if (!isFinite(a)) { r.textContent = '—'; n.textContent = 'Saisissez un montant.'; return; }
-    var rf = fx.rates[fxs.f], rt = fx.rates[fxs.to]; if (!rf || !rt) { r.textContent = '—'; n.textContent = 'Devise non disponible.'; return; }
-    var out = a / rf * rt; r.textContent = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: out < 1 ? 6 : 2 }).format(out) + ' ' + fxs.to;
-    n.textContent = '1 ' + fxs.f + ' = ' + new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 4 }).format(rt / rf) + ' ' + fxs.to + ' · taux du ' + CC.fdate(fx.t) + (err ? ' (copie hors ligne)' : '') + ' · indicatif';
+    var rate = m || auto; if (!rate) { r.textContent = '—'; n.textContent = 'Devise non disponible : saisissez un taux manuel.'; return; }
+    var out = a * rate; r.textContent = fxFmt(out, out < 1 ? 6 : 2) + ' ' + fxs.to;
+    n.textContent = '1 ' + fxs.f + ' = ' + fxFmt(rate) + ' ' + fxs.to + ' · ' + (m ? 'taux saisi par vous' : 'taux du ' + CC.fdate(fx.t) + (err ? ' (copie hors ligne)' : '') + ' · indicatif');
   }
   CC.inp('fxi', function () { fxShow(false); });
-  CC.act('fxsw', function () { var f = $('#fx-f'), t = $('#fx-t'), x = f.value; f.value = t.value; t.value = x; fxShow(false); });
+  CC.act('fxsw', function () {
+    var f = $('#fx-f'), t = $('#fx-t'), mi = $('#fx-m'), x = f.value, m = fxNum(mi.value);
+    f.value = t.value; t.value = x; fxs.pair = f.value + '>' + t.value;
+    mi.value = m ? String(Number((1 / m).toPrecision(8))).replace('.', ',') : (fxMan()[fxs.pair] || '');
+    fxShow(false);
+  });
 
   /* ---------- Dictionnaire (Wiktionnaire) ---------- */
   var strip = function (h) { var d = new DOMParser().parseFromString('<body>' + String(h || '') + '</body>', 'text/html'); return (d.body.textContent || '').replace(/\s+/g, ' ').trim(); };
