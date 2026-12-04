@@ -111,9 +111,12 @@
     var cache = jget('carnet-dico', {}), res = cache[w]; o.innerHTML = '<p class="cc-mut">Recherche…</p>';
     if (!res) {
       try {
-        var r = await fetch('https://fr.wiktionary.org/api/rest_v1/page/definition/' + encodeURIComponent(w), { headers: { Accept: 'application/json' } });
-        if (r.status === 404) { o.innerHTML = '<p class="cc-mut">Aucune définition trouvée pour « ' + esc(w) + ' ». Vérifiez l’orthographe (forme de base : singulier, infinitif).</p>'; return; }
-        var j = await r.json(); res = (j.fr || []).map(function (s) { return { p: s.partOfSpeech || '', d: (s.definitions || []).map(function (x) { return strip(x.definition); }).filter(Boolean).slice(0, 6) }; }).filter(function (s) { return s.d.length; });
+        var r = await fetch('https://fr.wiktionary.org/w/api.php?action=parse&format=json&formatversion=2&prop=wikitext&redirects=1&origin=*&page=' + encodeURIComponent(w));
+        if (!r.ok) throw new Error('http_' + r.status);
+        var j = await r.json();
+        if (j.error && j.error.code === 'missingtitle') { o.innerHTML = '<p class="cc-mut">Aucune définition trouvée pour « ' + esc(w) + ' ». Vérifiez l’orthographe (forme de base : singulier, infinitif).</p>'; return; }
+        if (j.error) throw new Error(j.error.code || 'erreur');
+        res = wikiDefs((j.parse && j.parse.wikitext) || '');
         if (!res.length) { o.innerHTML = '<p class="cc-mut">Aucune définition française trouvée pour « ' + esc(w) + ' ».</p>'; return; }
         cache[w] = res; var ks = Object.keys(cache); if (ks.length > 150) delete cache[ks[0]]; jset('carnet-dico', cache);
       } catch (e) { o.innerHTML = '<p class="cc-mut">Dictionnaire indisponible hors connexion (les mots déjà consultés restent disponibles).</p>'; return; }
