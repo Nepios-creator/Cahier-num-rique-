@@ -36,7 +36,7 @@
     if (m === 'quota') return 'Limite du jour atteinte. Réessayez demain.';
     if (m === 'trop_long') return 'Texte trop long pour une seule demande. Raccourcissez-le.';
     if (/Failed to fetch|NetworkError|network/i.test(m)) return 'Connexion indisponible.';
-    return 'Service indisponible pour le moment. Réessayez.';
+    return 'Service indisponible pour le moment. Réessayez.' + (e && e.detail && typeof D !== 'undefined' && D && D.adm ? ' [' + e.detail + ']' : '');
   };
   CC.errTxt = errTxt;
 
