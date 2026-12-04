@@ -90,6 +90,7 @@
   var arm0 = CC.armReminders; CC.armReminders = function () { var r = arm0 && arm0.apply(this, arguments); init(); return r; };
   document.addEventListener('visibilitychange', function () { if (!document.hidden) plan(); });
   window.addEventListener('online', plan);
+  try { navigator.serviceWorker.addEventListener('message', function (e) { var d = e.data || {}; if (d.carnetPush === 'ok') T('🔔 Notification reçue par l’appareil : ' + (d.t || '')); else if (d.carnetPush === 'err') T('Notification reçue mais non affichée : ' + d.m); }); } catch (x) {}
 
   /* Cartes dans Réglages et Agenda */
   var TXT = {
