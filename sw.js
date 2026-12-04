@@ -1,7 +1,8 @@
 const C='cahier-v1';
 self.addEventListener('install',e=>self.skipWaiting());
 self.addEventListener('push',e=>{let d={};try{d=e.data?e.data.json():{}}catch(x){d={t:'⏰ Rappel du Carnet',b:e.data?e.data.text():''}}
-e.waitUntil(self.registration.showNotification(d.t||'⏰ Rappel du Carnet',{body:d.b||'',tag:'carnet-'+(d.id||'rappel'),requireInteraction:true,renotify:true,data:{u:'./'}}))});
+const say=m=>clients.matchAll({includeUncontrolled:true,type:'window'}).then(l=>l.forEach(c=>c.postMessage(m)));
+e.waitUntil(self.registration.showNotification(d.t||'⏰ Rappel du Carnet',{body:d.b||'',tag:'carnet-'+(d.id||'rappel'),requireInteraction:true,renotify:true,data:{u:'./'}}).then(()=>say({carnetPush:'ok',t:d.t||''})).catch(err=>say({carnetPush:'err',m:String(err)})))});
 self.addEventListener('notificationclick',e=>{e.notification.close();e.waitUntil(clients.matchAll({type:'window',includeUncontrolled:true}).then(l=>{const c=l.find(x=>'focus' in x);return c?c.focus():clients.openWindow('./')}))});
 self.addEventListener('activate',e=>e.waitUntil(clients.claim()));
 self.addEventListener('fetch',e=>{const r=e.request;if(r.method!=='GET'||new URL(r.url).origin!==location.origin)return;
