@@ -25,7 +25,11 @@
   CC.pushItems = function () {
     var now = Date.now(), trig = function (e) { return e.snooze || (e.at - Math.max(0, e.rem) * 60000); };
     return CC.S().ev.filter(function (e) { var t = trig(e); return !e.done && e.rem >= 0 && !e.fired && isFinite(t) && t > now - 6 * 3600000 && t < now + 120 * 864e5; })
-      .map(function (e) { return { id: e.id, t: '⏰ ' + e.t, b: CC.fhm(e.at) + (e.lieu ? ' · ' + e.lieu : ''), at: trig(e) }; })
+      .reduce(function (out, e) {
+        /* 3 envois à 1 minute d'écart (id~1, id~2) : le téléphone resonne tant que le Carnet n'est pas ouvert */
+        for (var k = 0; k < 3; k++) { var at = trig(e) + k * 60000; if (at > now - 6 * 3600000) out.push({ id: k ? e.id + '~' + k : e.id, t: '⏰ ' + e.t, b: CC.fhm(e.at) + (e.lieu ? ' · ' + e.lieu : ''), at: at }); }
+        return out;
+      }, [])
       .sort(function (a, b) { return a.at - b.at; }).slice(0, 200);
   };
 
