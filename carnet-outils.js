@@ -76,6 +76,31 @@
 
   /* ---------- Dictionnaire (Wiktionnaire) ---------- */
   var strip = function (h) { var d = new DOMParser().parseFromString('<body>' + String(h || '') + '</body>', 'text/html'); return (d.body.textContent || '').replace(/\s+/g, ' ').trim(); };
+  /* Lecture du texte source (wikitexte) d'une page du Wiktionnaire : rubriques françaises, une ligne « # » = une définition */
+  var cap = function (t) { t = String(t || '').trim(); return t.charAt(0).toUpperCase() + t.slice(1); };
+  function wclean(t) {
+    for (var i = 0; i < 5; i++) t = t.replace(/\{\{([^{}]*)\}\}/g, function (_, b) {
+      var a = b.split('|'), n = a[0].trim().toLowerCase();
+      if (n === 'lexique') return a[1] && !/^lang=/.test(a[1]) ? '(' + cap(a[1]) + ') ' : '';
+      if (n === 'w' || n === 'lien' || n === 'l') return a[1] && !/^lang=/.test(a[1]) ? a[1] : '';
+      if (a[1] && a[1].trim() === 'fr' && n.length < 30) return '(' + cap(n) + ') ';
+      return '';
+    });
+    return t.replace(/<ref[^>]*>[\s\S]*?<\/ref>|<ref[^>]*\/>|<[^>]+>/g, '').replace(/\[\[([^\]|]*\|)?([^\]]*)\]\]/g, '$2').replace(/'{2,}/g, '').replace(/\s+/g, ' ').trim();
+  }
+  function wikiDefs(wt) {
+    var m = /^==\s*\{\{langue\|fr\}\}\s*==\s*$/m.exec(String(wt || '')); if (!m) return [];
+    var rest = wt.slice(m.index + m[0].length), nx = /^==\s*\{\{langue\|/m.exec(rest); if (nx) rest = rest.slice(0, nx.index);
+    var out = [], cur = null;
+    rest.split('\n').forEach(function (ln) {
+      var h = /^=+\s*\{\{S\|([^|}]+)\|fr(?:\||\}\})/.exec(ln);
+      if (h) { cur = { p: h[1].replace(/_/g, ' '), d: [] }; out.push(cur); return; }
+      if (/^=+\s*\{\{S\|/.test(ln)) { cur = null; return; }
+      if (cur && /^#(?![*:#])\s*\S/.test(ln)) { var t = wclean(ln.replace(/^#\s*/, '')); if (t.length > 1 && cur.d.length < 6) cur.d.push(t); }
+    });
+    return out.filter(function (x) { return x.d.length; }).slice(0, 4);
+  }
+  CC.wikiDefs = wikiDefs;
   function dico(el) {
     var hist = jget('carnet-dico-h', []);
     el.innerHTML = '<form class="cc-ask" data-f="dico"><input id="dc-q" placeholder="Un mot (ex. quorum, pérenne…)" autocomplete="off" autocapitalize="off"><button>🔍</button></form><div id="dc-r"></div>' +
