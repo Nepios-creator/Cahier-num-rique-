@@ -76,10 +76,11 @@
   if (typeof C0 === 'function') {
     window.cnxCall = async function (fn, body) {
       if (typeof D === 'undefined' || !D.demo) return C0.apply(this, arguments);
-      if (fn !== 'cn-demande') return { error: 'demo_bientot' };
+      var ACT = { 'cn-demande': 'demande', 'cn-cartes': 'cartes', 'cn-tfc': 'tfc', 'cn-langue': 'langue' };
+      if (!ACT[fn]) return { error: 'demo_bientot' };
       if (!navigator.onLine) throw new Error('hors_ligne');
       await tok();
-      var payload = body && body.peek ? { action: 'statut' } : { action: 'demande', notebook_id: body.notebook_id, question: body.question, lang: body.lang, passages: body.passages };
+      var payload = body && body.peek ? { action: 'statut' } : Object.assign({}, body, { action: ACT[fn] });
       var r = await fetch(FN_DEMO(), { method: 'POST', headers: Object.assign({}, stH(), { 'Content-Type': 'application/json' }), body: JSON.stringify(payload) });
       var j = {}; try { j = await r.json(); } catch (e) { }
       if (!r.ok && !j.error) j.error = 'erreur_' + r.status;
@@ -92,7 +93,7 @@
       var code = typeof c === 'string' ? c : (c && (c.code || c.message)) || '';
       if (code === 'demo_bientot') return 'Cette fonction n’est pas encore disponible dans la démo.';
       if (code === 'demo_inactif') return 'Votre accès démo a expiré ou a été désactivé.';
-      if (code === 'limite_atteinte' && typeof D !== 'undefined' && D.demo) return 'Limite de la démo atteinte pour aujourd’hui (25 questions).';
+      if (code === 'limite_atteinte' && typeof D !== 'undefined' && D.demo) return 'Limite de la démo atteinte pour aujourd’hui (25 demandes IA).';
       return E0.apply(this, arguments);
     };
   }
