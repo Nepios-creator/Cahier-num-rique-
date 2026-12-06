@@ -44,6 +44,28 @@
   }
 
   /* ---------- 3) Entrée : débloquer UNIQUEMENT si le serveur confirme un compte démo actif ---------- */
+  /* 2b) Statut demo mis en cache : evite que l'ecran d'abonnement s'affiche apres l'ouverture du cahier demo */
+  var ST0 = null;
+  function statutDemo() {
+    var k = (typeof D !== 'undefined' && D.s && D.s.email) || '';
+    if (ST0 && ST0.k === k && Date.now() - ST0.t < 4000) return ST0.p;
+    var p = tok().then(function () { return rpc('cn_demo_statut'); });
+    ST0 = { k: k, t: Date.now(), p: p };
+    p.catch(function () { if (ST0 && ST0.p === p) ST0 = null; });
+    return p;
+  }
+  /* L'ecran « Activez votre Cahier » (v6wait) est dessine de facon asynchrone par d'autres modules (v45, v32) : pour un compte demo confirme par le serveur il n'est JAMAIS affiche. Tout autre compte : comportement d'origine. */
+  var W0 = window.v6wait;
+  if (typeof W0 === 'function') {
+    window.v6wait = function () {
+      var self = this, args = arguments;
+      try { if (typeof D === 'undefined' || !D.s || D.stt === 'suspendu') return W0.apply(self, args); } catch (e) { return W0.apply(self, args); }
+      return statutDemo().then(function (st) {
+        if (st && (st.demo === true || st.desactive === true)) return;
+        return W0.apply(self, args);
+      }, function () { return W0.apply(self, args); });
+    };
+  }
   var G0 = window.v6gate;
   if (typeof G0 === 'function') {
     window.v6gate = async function () {
@@ -52,7 +74,7 @@
         if (typeof D === 'undefined' || !D.s) return r;
         if (D.ok) { if (D.demo) { D.demo = null; var bb = document.getElementById('cndemo-bar'); if (bb) bb.remove(); document.body.style.paddingTop = ''; } return r; }   // validé par le serveur : on ne touche à rien
         await tok();
-        var st = await rpc('cn_demo_statut');
+        var st = await statutDemo();
         if (st && st.demo === true) {
           D.demo = st; D.stt = 'valide'; D.ok = 1; D.adm = false;         // déblocage LOCAL seulement (cn_profils reste en_attente)
           seed(false); raw(); bandeau(); home();
