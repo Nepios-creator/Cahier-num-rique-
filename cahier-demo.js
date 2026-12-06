@@ -33,10 +33,16 @@
     if (document.getElementById('cndemo-bar')) return;
     var s = D.demo || {}, b = document.createElement('div');
     b.id = 'cndemo-bar';
-    b.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:99999;background:#1e1b4b;color:#a3e635;font:600 12px/1.3 system-ui,sans-serif;padding:6px 10px;display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap';
+    b.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:99999;background:#1e1b4b;color:#a3e635;font:600 12px/1.3 system-ui,sans-serif;padding:calc(6px + env(safe-area-inset-top,0px)) 10px 6px;display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap';
     b.innerHTML = '<span>MODE DÉMO · données non enregistrées · ' + esc(s.jours_restants) + ' j restants</span><button id="cndemo-reset" style="background:#a3e635;color:#1e1b4b;border:0;border-radius:8px;padding:3px 9px;font-weight:700">Réinitialiser la démo</button>';
     document.body.appendChild(b);
-    document.body.style.paddingTop = '34px';
+    var cs = document.createElement('style'); cs.id = 'cndemo-css';
+    cs.textContent = 'header{top:calc(var(--cndh,0px) + env(safe-area-inset-top,0px))!important}.ed,#sc,#ak{top:var(--cndh,0px)!important}';
+    document.head.appendChild(cs);
+    var ajuste = function () { var h = b.offsetHeight || 34; document.documentElement.style.setProperty('--cndh', h + 'px'); document.body.style.paddingTop = h + 'px'; };
+    ajuste(); setTimeout(ajuste, 300); setTimeout(ajuste, 1500);
+    window.addEventListener('resize', ajuste);
+    if (window.ResizeObserver) { try { new ResizeObserver(ajuste).observe(b); } catch (e) { } }
     document.getElementById('cndemo-reset').onclick = function () {
       if (!confirm('Remettre la démo à zéro (cahier d’exemple) ?')) return;
       seed(true); try { home(); } catch (e) { }
@@ -45,6 +51,11 @@
 
   /* ---------- 3) Entrée : débloquer UNIQUEMENT si le serveur confirme un compte démo actif ---------- */
   /* 2b) Statut demo mis en cache : evite que l'ecran d'abonnement s'affiche apres l'ouverture du cahier demo */
+  function retirerBandeau() {
+    var bb = document.getElementById('cndemo-bar'); if (bb) bb.remove();
+    var cs = document.getElementById('cndemo-css'); if (cs) cs.remove();
+    document.documentElement.style.removeProperty('--cndh'); document.body.style.paddingTop = '';
+  }
   var ST0 = null;
   function statutDemo() {
     var k = (typeof D !== 'undefined' && D.s && D.s.email) || '';
@@ -72,7 +83,7 @@
       var r = await G0.apply(this, arguments);
       try {
         if (typeof D === 'undefined' || !D.s) return r;
-        if (D.ok) { if (D.demo) { D.demo = null; var bb = document.getElementById('cndemo-bar'); if (bb) bb.remove(); document.body.style.paddingTop = ''; } return r; }   // validé par le serveur : on ne touche à rien
+        if (D.ok) { if (D.demo) { D.demo = null; retirerBandeau(); } return r; }   // validé par le serveur : on ne touche à rien
         await tok();
         var st = await statutDemo();
         if (st && st.demo === true) {
@@ -113,6 +124,7 @@
   if (typeof E0 === 'function') {
     window.cnxErr = function (c) {
       var code = typeof c === 'string' ? c : (c && (c.code || c.message)) || '';
+      if (code === 'ia_saturee' || code === 'no_key') return 'Le service IA est momentanément saturé. Réessayez dans une minute.';
       if (code === 'demo_bientot') return 'Cette fonction n’est pas encore disponible dans la démo.';
       if (code === 'demo_inactif') return 'Votre accès démo a expiré ou a été désactivé.';
       if (code === 'limite_atteinte' && typeof D !== 'undefined' && D.demo) return 'Limite de la démo atteinte pour aujourd’hui (25 demandes IA).';
