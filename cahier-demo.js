@@ -31,6 +31,41 @@
   /* ---------- 2) Bandeau « Mode démo » ---------- */
   function bandeau() {
     if (document.getElementById('cndemo-bar')) return;
+    var b = document.createElement('button');
+    b.id = 'cndemo-bar'; b.type = 'button'; b.textContent = 'DÉMO';
+    b.setAttribute('aria-label', 'Compte démo : détails dans le menu');
+    b.style.cssText = 'position:fixed;top:env(safe-area-inset-top,0px);left:50%;transform:translateX(-50%);z-index:99999;width:auto;height:auto;min-height:0;margin:0;background:#1e1b4b;color:#a3e635;border:0;border-radius:0 0 8px 8px;padding:1px 8px;font:700 9px/12px system-ui,sans-serif;letter-spacing:.08em;opacity:.9';
+    b.onclick = function () { try { window.menu(); } catch (e) { } };
+    document.body.appendChild(b);
+  }
+  /* Détails du compte démo : dans le menu (⋯), pas dans un bandeau */
+  var M0 = window.menu;
+  if (typeof M0 === 'function') {
+    window.menu = function () {
+      var r = M0.apply(this, arguments);
+      try {
+        if (typeof D !== 'undefined' && D.demo) {
+          var f = document.querySelector('.f');
+          if (f && !f.querySelector('[data-cndemo]')) {
+            var s = D.demo, d = document.createElement('div');
+            d.setAttribute('data-cndemo', '1');
+            d.style.cssText = 'border:1px solid var(--line);border-radius:14px;padding:12px;background:var(--card)';
+            d.innerHTML = '<p style="margin:0 0 6px"><b>\ud83e\uddea Compte démo' + (s.role ? ' · ' + esc(s.role) : '') + '</b></p>'
+              + '<p class="hint" style="margin:0 0 8px">Il vous reste ' + esc(s.jours_restants) + ' jour(s). Les notes de démonstration ne sont pas enregistrées en ligne et restent séparées de celles des clients. Limite : 25 demandes IA par jour.</p>'
+              + '<button type="button" id="cndemo-reset">Réinitialiser la démo</button>';
+            f.insertBefore(d, f.firstChild);
+            document.getElementById('cndemo-reset').onclick = function () {
+              if (!confirm('Remettre la démo à zéro (cahier d’exemple) ?')) return;
+              seed(true); try { home(); } catch (e) { }
+            };
+          }
+        }
+      } catch (e) { }
+      return r;
+    };
+  }
+  function bandeauOld() {
+    if (document.getElementById('cndemo-bar')) return;
     var s = D.demo || {}, b = document.createElement('div');
     b.id = 'cndemo-bar';
     b.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:99999;background:#1e1b4b;color:#a3e635;font:600 12px/1.3 system-ui,sans-serif;padding:calc(6px + env(safe-area-inset-top,0px)) 10px 6px;display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap';
