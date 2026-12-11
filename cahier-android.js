@@ -1,4 +1,4 @@
-/* Cahier numérique — pont Android (Capacitor), v2.
+/* Cahier numérique — pont Android (Capacitor), v3.
    Ne fait RIEN dans un navigateur ni dans la PWA iPhone : tout est gardé par isNativePlatform().
    Chaque bloc est isolé : une erreur dans l'un n'empêche pas les autres, et elle est visible dans « ⋯ > Diagnostic Android ». */
 (function () {
@@ -7,12 +7,16 @@
   if (!C || typeof C.isNativePlatform !== 'function' || !C.isNativePlatform() || window.__cnAndroid) return;
   window.__cnAndroid = 1;
 
+  /* La WebView expose un sélecteur de dossier inutilisable : on le retire pour que la sauvegarde passe par le partage Android. */
+  try { delete window.showDirectoryPicker; } catch (e) {}
+  try { Object.defineProperty(window, 'showDirectoryPicker', { value: undefined, configurable: true, writable: true }); } catch (e) {}
+
   var errs = [];
   var msg = function (e) { return String((e && (e.message || e.errorMessage)) || e); };
   var fail = function (w, e) { errs.push(w + ' : ' + msg(e).slice(0, 140)); if (errs.length > 8) errs.shift(); };
   var sec = function (n, fn) { try { fn(); } catch (e) { fail(n, e); } };
   var plug = function (n) { try { return (C.Plugins && C.Plugins[n]) || (C.registerPlugin ? C.registerPlugin(n) : null); } catch (e) { return null; } };
-  var LN = plug('LocalNotifications'), APP = plug('App'), FS = plug('Filesystem'), SH = plug('Share'), SR = plug('SpeechRecognition'), REC = plug('Recording');
+  var LN = plug('LocalNotifications'), APP = plug('App'), FS = plug('Filesystem'), SH = plug('Share'), SR = plug('SpeechRecognition'), REC = plug('Recording'), ALM = plug('Alarms');
   var CC = window.CC;
   var T = function (m) { try { if (CC && CC.toast) CC.toast(m); else if (typeof toast === 'function') toast(m); } catch (e) {} };
   var CH = 'rappels', TEST_ID = 999001;
@@ -49,10 +53,17 @@
     try {
       var now = Date.now();
       var items = CC.pushItems().filter(function (x) { return x.at > now + 3000; }).slice(0, 60);
+      window.__cnItems = items.map(function (x) { return { id: hash(x.id), at: x.at, t: x.t, b: x.b || '' }; });
       var ok = await perm(items.length > 0);
       var pend = await LN.getPending();
       var old = ((pend && pend.notifications) || []).filter(function (n) { return n.id !== TEST_ID; });
       if (old.length) await LN.cancel({ notifications: old.map(function (n) { return { id: n.id }; }) });
+      if (ALM) {
+        var seenA = {}, la = [];
+        if (ok) items.forEach(function (x) { var id = hash(x.id); if (seenA[id]) return; seenA[id] = 1; la.push({ id: id, at: x.at, t: x.t, b: x.b || '' }); });
+        await ALM.schedule({ items: la });
+        return ok;
+      }
       if (!ok || !items.length) return ok;
       var seen = {}, list = [];
       items.forEach(function (x) {
@@ -70,6 +81,12 @@
       if (!LN) throw new Error('plugin notifications absent');
       if (!(await perm(true))) { alert('Notifications non autorisées : autorisez-les dans Réglages Android > Applications > Cahier numérique > Notifications.'); return; }
       await channel();
+      if (ALM) {
+        var cur = []; try { cur = JSON.parse(JSON.stringify(window.__cnItems || [])); } catch (e) {}
+        await ALM.schedule({ items: cur.concat([{ id: TEST_ID, at: Date.now() + 6000, t: '🔔 Test du Carnet', b: 'Les rappels fonctionnent sur ce téléphone.' }]) });
+        T('Test envoyé : éteignez l’écran, la notification arrive dans 6 secondes');
+        return;
+      }
       await LN.schedule({ notifications: [{ id: TEST_ID, title: '🔔 Test du Carnet', body: 'Les rappels fonctionnent sur ce téléphone.', channelId: CH, smallIcon: 'ic_stat_notify', schedule: { at: new Date(Date.now() + 6000), allowWhileIdle: true } }] });
       T('Test envoyé : verrouillez le téléphone, la notification arrive dans 6 secondes');
     } catch (e) { fail('test', e); alert('Test impossible : ' + msg(e)); }
@@ -197,8 +214,9 @@
   /* ---------- Diagnostic Android (menu ⋯) ---------- */
   async function report() {
     var L = [];
-    L.push('Plugins : ' + [['Notif', LN], ['Fichiers', FS], ['Partage', SH], ['Dictée', SR], ['Enreg.', REC]].map(function (x) { return x[0] + (x[1] ? ' ok' : ' absent'); }).join(' · '));
+    L.push('Plugins : ' + [['Notif', LN], ['Fichiers', FS], ['Partage', SH], ['Dictée', SR], ['Enreg.', REC], ['Alarmes', ALM]].map(function (x) { return x[0] + (x[1] ? ' ok' : ' absent'); }).join(' · '));
     try { L.push('Autorisation notifications : ' + (await LN.checkPermissions()).display); } catch (e) { L.push('Autorisation notifications : ' + msg(e)); }
+    if (ALM) { try { var st = await ALM.status(); L.push('Alarmes natives : ' + st.count + ' programmée(s) · exactes : ' + st.exact + ' · batterie sans restriction : ' + st.battery + ' · son : ' + st.sound); } catch (e) { L.push('Alarmes natives : ' + msg(e)); } } else L.push('Alarmes natives : plugin absent');
     try { L.push('Alarmes exactes : ' + (await LN.checkExactNotificationSetting()).exact_alarm); } catch (e) { L.push('Alarmes exactes : ' + msg(e)); }
     try { L.push('Notifications programmées : ' + ((await LN.getPending()).notifications || []).length); } catch (e) { L.push('Programmées : ' + msg(e)); }
     try { L.push('Rappels à venir dans le Carnet : ' + CC.pushItems().length); } catch (e) { L.push('Rappels du Carnet : ' + msg(e)); }
@@ -236,6 +254,8 @@
     if (typeof CC.act === 'function') {
       CC.act('natest', function () { test(); });
       CC.act('nadiag', function () { diag(); });
+      CC.act('nasound', async function () { try { var r = await ALM.pickSound(); if (r && r.changed) T('Son choisi : ' + r.sound); } catch (e) { fail('son', e); alert('Choix du son impossible : ' + msg(e)); } var o = document.getElementById('cc-native'); if (o) o.remove(); card(); });
+      CC.act('nabat', async function () { try { await ALM.batteryExempt(); } catch (e) { fail('batterie', e); } });
       CC.act('naperm', function () { perm(true).then(function (ok) { if (ok) plan(); if (CC.refresh) CC.refresh(); }); });
     }
     if (typeof CC.go === 'function') {
@@ -246,11 +266,13 @@
   async function card() {
     var el = document.querySelector('#cc-main');
     if (!el || el.querySelector('#cc-native')) return;
-    var ok = await perm(false);
+    var ok = await perm(false), snd = '', bat = true;
+    if (ALM) { try { var st = await ALM.status(); snd = st.sound; bat = st.battery; } catch (e) {} }
     el.insertAdjacentHTML('beforeend', '<section class="cc-card" id="cc-native"><h3>🔔 Rappels sur ce téléphone</h3><p class="cc-mut" style="margin:0 0 8px"><b>' + (ok ? 'Autorisés.' : 'Non autorisés.') + '</b> ' +
       (ok ? 'Vos rappels sonnent même application fermée et sans internet.' : 'Autorisez les notifications pour être alerté même application fermée.') + '</p><div class="cc-row">' +
       (ok ? '<button class="cc-b2" data-a="natest">Envoyer un test</button>' : '<button class="cc-b1" data-a="naperm">Autoriser</button>') +
-      '<button class="cc-b2" data-a="nadiag">Diagnostic</button></div></section>');
+      '<button class="cc-b2" data-a="nadiag">Diagnostic</button></div>' +
+      (ALM ? '<p class="cc-mut" style="margin:10px 0 6px">Son des rappels : <b>' + snd + '</b></p><div class="cc-row"><button class="cc-b2" data-a="nasound">🎵 Choisir le son</button>' + (bat ? '' : '<button class="cc-b2" data-a="nabat">🔋 Autoriser en arrière-plan</button>') + '</div>' : '') + '</section>');
   }
 
   /* ---------- Bouton Retour, reprise ---------- */
