@@ -1,0 +1,12 @@
+{
+  "appId": "com.answerdigital.cahiernumerique",
+  "appName": "Cahier numérique",
+  "webDir": "www",
+  "backgroundColor": "#0b1020",
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_notify",
+      "iconColor": "#6366F1"
+    }
+  }
+}
