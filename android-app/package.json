@@ -2,6 +2,9 @@
   "name": "cahier-numerique-android",
   "version": "1.0.0",
   "private": true,
+  "scripts": {
+    "capacitor:sync:after": "node scripts/customize.mjs"
+  },
   "description": "Enveloppe Android (Capacitor) du Cahier numérique. Le site web reste à la racine du dépôt.",
   "dependencies": {
     "@capacitor/android": "^8.0.0",
