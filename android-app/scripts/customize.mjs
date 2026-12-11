@@ -1,6 +1,7 @@
 // Lancé automatiquement par « cap sync » (hook capacitor:sync:after de package.json), après la création du projet Android.
 // 1) MainActivity : l'application reste entre la barre d'état et la barre de navigation (comme une appli normale).
 // 2) Service au premier plan « micro » : l'enregistrement audio continue écran éteint.
+// 3) Alarmes natives (AlarmManager) avec son au choix.
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -27,6 +28,8 @@ fs.writeFileSync(mainPath, `package ${pkg};
 import android.graphics.Color;
 import android.os.Bundle;
 import android.view.View;
+import android.view.WindowManager;
+import android.webkit.WebView;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
@@ -37,7 +40,9 @@ public class MainActivity extends BridgeActivity {
   @Override
   public void onCreate(Bundle savedInstanceState) {
     registerPlugin(RecordingPlugin.class);
+    registerPlugin(AlarmsPlugin.class);
     super.onCreate(savedInstanceState);
+    getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
     WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
     getWindow().getDecorView().setBackgroundColor(Color.parseColor("#0B1020"));
     WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView()).setAppearanceLightStatusBars(false);
@@ -46,11 +51,25 @@ public class MainActivity extends BridgeActivity {
     ViewCompat.setOnApplyWindowInsetsListener(content, (v, insets) -> {
       Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
       Insets ime = insets.getInsets(WindowInsetsCompat.Type.ime());
-      v.setPadding(bars.left, bars.top, bars.right, Math.max(bars.bottom, ime.bottom));
+      v.setPadding(bars.left, bars.top, bars.right, ime.bottom > 0 ? ime.bottom : bars.bottom);
       return WindowInsetsCompat.CONSUMED;
     });
     ViewCompat.requestApplyInsets(content);
   }
+
+  private void keepAlive() {
+    try {
+      WebView w = getBridge().getWebView();
+      w.onResume();
+      w.resumeTimers();
+    } catch (Exception e) {}
+  }
+
+  @Override
+  public void onPause() { super.onPause(); keepAlive(); }
+
+  @Override
+  public void onStop() { super.onStop(); keepAlive(); }
 }
 `);
 
@@ -151,12 +170,272 @@ public class RecordingService extends Service {
 }
 `);
 
+fs.writeFileSync(path.join(dir, 'AlarmHelper.java'), `package ${pkg};
+
+import android.app.AlarmManager;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.media.AudioAttributes;
+import android.net.Uri;
+import android.os.Build;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+public class AlarmHelper {
+  static final String PREFS = "cahier_alarms";
+
+  static SharedPreferences prefs(Context c) { return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
+
+  static PendingIntent pi(Context c, int id, String t, String b) {
+    Intent i = new Intent(c, AlarmReceiver.class);
+    i.setAction("cahier.alarm." + id);
+    i.putExtra("id", id); i.putExtra("t", t); i.putExtra("b", b);
+    return PendingIntent.getBroadcast(c, id, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+  }
+
+  static void cancelAll(Context c) {
+    try {
+      AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+      JSONArray old = new JSONArray(prefs(c).getString("items", "[]"));
+      for (int k = 0; k < old.length(); k++) {
+        JSONObject o = old.getJSONObject(k);
+        am.cancel(pi(c, o.getInt("id"), "", ""));
+      }
+    } catch (Exception e) {}
+  }
+
+  static void scheduleAll(Context c, JSONArray items) {
+    try {
+      AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+      long now = System.currentTimeMillis();
+      boolean exact = Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms();
+      for (int k = 0; k < items.length(); k++) {
+        JSONObject o = items.getJSONObject(k);
+        long at = o.getLong("at");
+        if (at <= now) continue;
+        PendingIntent p = pi(c, o.getInt("id"), o.optString("t"), o.optString("b"));
+        if (exact) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, p);
+        else {
+          Intent open = c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());
+          PendingIntent show = PendingIntent.getActivity(c, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+          am.setAlarmClock(new AlarmManager.AlarmClockInfo(at, show), p);
+        }
+      }
+    } catch (Exception e) {}
+  }
+
+  static String soundKey(Context c) { return prefs(c).getString("sound", ""); }
+
+  static String channelId(Context c) {
+    String s = soundKey(c);
+    return "rappels_" + (s.isEmpty() ? "def" : Integer.toHexString(s.hashCode()));
+  }
+
+  static void ensureChannel(Context c) {
+    if (Build.VERSION.SDK_INT < 26) return;
+    NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+    String id = channelId(c);
+    if (nm.getNotificationChannel(id) != null) return;
+    String s = soundKey(c);
+    NotificationChannel ch = new NotificationChannel(id, "Rappels du Carnet", NotificationManager.IMPORTANCE_HIGH);
+    ch.enableVibration(true);
+    ch.enableLights(true);
+    if (s.equals("silent")) ch.setSound(null, null);
+    else if (!s.isEmpty()) ch.setSound(Uri.parse(s), new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+    nm.createNotificationChannel(ch);
+    for (NotificationChannel o : nm.getNotificationChannels()) {
+      if (o.getId().startsWith("rappels_") && !o.getId().equals(id)) nm.deleteNotificationChannel(o.getId());
+    }
+  }
+}
+`);
+
+fs.writeFileSync(path.join(dir, 'AlarmReceiver.java'), `package ${pkg};
+
+import android.app.Notification;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Build;
+import androidx.core.app.NotificationCompat;
+
+public class AlarmReceiver extends BroadcastReceiver {
+  @Override
+  public void onReceive(Context c, Intent in) {
+    try {
+      AlarmHelper.ensureChannel(c);
+      NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+      Intent open = c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());
+      PendingIntent p = PendingIntent.getActivity(c, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+      int icon = c.getResources().getIdentifier("ic_stat_notify", "drawable", c.getPackageName());
+      if (icon == 0) icon = android.R.drawable.ic_popup_reminder;
+      String t = in.getStringExtra("t"), b = in.getStringExtra("b");
+      NotificationCompat.Builder nb = new NotificationCompat.Builder(c, AlarmHelper.channelId(c))
+        .setSmallIcon(icon).setContentTitle(t == null || t.isEmpty() ? "Cahier numérique" : t)
+        .setContentText(b == null ? "" : b).setStyle(new NotificationCompat.BigTextStyle().bigText(b == null ? "" : b))
+        .setContentIntent(p).setAutoCancel(true).setPriority(NotificationCompat.PRIORITY_HIGH)
+        .setCategory(NotificationCompat.CATEGORY_REMINDER).setColor(0xFF6366F1);
+      if (Build.VERSION.SDK_INT < 26) {
+        String s = AlarmHelper.soundKey(c);
+        if (s.equals("silent")) nb.setSound(null);
+        else if (!s.isEmpty()) nb.setSound(Uri.parse(s));
+        else nb.setDefaults(Notification.DEFAULT_ALL);
+      }
+      nm.notify(in.getIntExtra("id", 1), nb.build());
+    } catch (Exception e) {}
+  }
+}
+`);
+
+fs.writeFileSync(path.join(dir, 'BootReceiver.java'), `package ${pkg};
+
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import org.json.JSONArray;
+
+public class BootReceiver extends BroadcastReceiver {
+  @Override
+  public void onReceive(Context c, Intent in) {
+    try { AlarmHelper.scheduleAll(c, new JSONArray(AlarmHelper.prefs(c).getString("items", "[]"))); } catch (Exception e) {}
+  }
+}
+`);
+
+fs.writeFileSync(path.join(dir, 'AlarmsPlugin.java'), `package ${pkg};
+
+import android.app.Activity;
+import android.content.Intent;
+import android.media.RingtoneManager;
+import android.net.Uri;
+import android.os.Build;
+import android.os.PowerManager;
+import android.provider.Settings;
+import androidx.activity.result.ActivityResult;
+import com.getcapacitor.JSArray;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.ActivityCallback;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+@CapacitorPlugin(name = "Alarms")
+public class AlarmsPlugin extends Plugin {
+  @PluginMethod
+  public void schedule(PluginCall call) {
+    try {
+      JSArray arr = call.getArray("items");
+      JSONArray items = new JSONArray();
+      for (int k = 0; k < arr.length() && k < 60; k++) {
+        JSONObject o = arr.getJSONObject(k);
+        JSONObject r = new JSONObject();
+        r.put("id", o.getInt("id")); r.put("at", o.getLong("at"));
+        r.put("t", o.optString("t")); r.put("b", o.optString("b"));
+        items.put(r);
+      }
+      AlarmHelper.cancelAll(getContext());
+      AlarmHelper.ensureChannel(getContext());
+      AlarmHelper.prefs(getContext()).edit().putString("items", items.toString()).apply();
+      AlarmHelper.scheduleAll(getContext(), items);
+      JSObject res = new JSObject(); res.put("count", items.length());
+      call.resolve(res);
+    } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); }
+  }
+
+  @PluginMethod
+  public void status(PluginCall call) {
+    JSObject r = new JSObject();
+    try {
+      android.app.AlarmManager am = (android.app.AlarmManager) getContext().getSystemService(android.content.Context.ALARM_SERVICE);
+      r.put("exact", Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms());
+      PowerManager pm = (PowerManager) getContext().getSystemService(android.content.Context.POWER_SERVICE);
+      r.put("battery", pm.isIgnoringBatteryOptimizations(getContext().getPackageName()));
+      r.put("count", new JSONArray(AlarmHelper.prefs(getContext()).getString("items", "[]")).length());
+      r.put("sound", soundTitle());
+    } catch (Exception e) { r.put("error", String.valueOf(e.getMessage())); }
+    call.resolve(r);
+  }
+
+  private String soundTitle() {
+    String s = AlarmHelper.soundKey(getContext());
+    if (s.isEmpty()) return "Son par défaut";
+    if (s.equals("silent")) return "Silencieux";
+    try { return RingtoneManager.getRingtone(getContext(), Uri.parse(s)).getTitle(getContext()); } catch (Exception e) { return "Son choisi"; }
+  }
+
+  @PluginMethod
+  public void pickSound(PluginCall call) {
+    Intent i = new Intent(RingtoneManager.ACTION_RINGTONE_PICKER);
+    i.putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_NOTIFICATION | RingtoneManager.TYPE_ALARM | RingtoneManager.TYPE_RINGTONE);
+    i.putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Son des rappels");
+    i.putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true);
+    i.putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true);
+    String s = AlarmHelper.soundKey(getContext());
+    if (!s.isEmpty() && !s.equals("silent")) i.putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, Uri.parse(s));
+    startActivityForResult(call, i, "soundResult");
+  }
+
+  @ActivityCallback
+  private void soundResult(PluginCall call, ActivityResult result) {
+    if (call == null) return;
+    JSObject r = new JSObject();
+    if (result.getResultCode() == Activity.RESULT_OK && result.getData() != null) {
+      Uri u = result.getData().getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI);
+      String v = u == null ? "silent" : u.toString();
+      if (u != null && u.equals(Settings.System.DEFAULT_NOTIFICATION_URI)) v = "";
+      AlarmHelper.prefs(getContext()).edit().putString("sound", v).apply();
+      AlarmHelper.ensureChannel(getContext());
+      r.put("changed", true);
+    } else r.put("changed", false);
+    r.put("sound", soundTitle());
+    call.resolve(r);
+  }
+
+  @PluginMethod
+  public void batteryExempt(PluginCall call) {
+    try {
+      Intent i = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getContext().getPackageName()));
+      i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+      getContext().startActivity(i);
+      call.resolve();
+    } catch (Exception e) {
+      try {
+        Intent i = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS); i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        getContext().startActivity(i); call.resolve();
+      } catch (Exception e2) { call.reject(String.valueOf(e2.getMessage())); }
+    }
+  }
+
+  @PluginMethod
+  public void exactSettings(PluginCall call) {
+    try {
+      Intent i = new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + getContext().getPackageName()));
+      i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+      getContext().startActivity(i); call.resolve();
+    } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); }
+  }
+}
+`);
+
 let m = fs.readFileSync(manifestPath, 'utf8');
-for (const p of ['FOREGROUND_SERVICE', 'FOREGROUND_SERVICE_MICROPHONE']) {
+for (const p of ['FOREGROUND_SERVICE', 'FOREGROUND_SERVICE_MICROPHONE', 'SCHEDULE_EXACT_ALARM', 'USE_EXACT_ALARM', 'REQUEST_IGNORE_BATTERY_OPTIMIZATIONS', 'RECEIVE_BOOT_COMPLETED', 'POST_NOTIFICATIONS', 'WAKE_LOCK']) {
   if (!m.includes('android.permission.' + p)) m = m.replace('</manifest>', `    <uses-permission android:name="android.permission.${p}" />\n</manifest>`);
 }
 if (!m.includes('.RecordingService')) {
   m = m.replace('</application>', `        <service android:name=".RecordingService" android:exported="false" android:foregroundServiceType="microphone" />\n    </application>`);
+}
+if (!m.includes('.AlarmReceiver')) {
+  m = m.replace('</application>', `        <receiver android:name=".AlarmReceiver" android:exported="false" />\n        <receiver android:name=".BootReceiver" android:exported="true"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /></intent-filter></receiver>\n    </application>`);
 }
 fs.writeFileSync(manifestPath, m);
 console.log('customize: OK (' + pkg + ')');
