@@ -1,0 +1,2 @@
+Modifier ce fichier (ou lancer le workflow « Android APK » depuis l'onglet Actions) déclenche la fabrication d'un nouvel APK.
+Build demandé : 1
