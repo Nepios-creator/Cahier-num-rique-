@@ -1,0 +1,126 @@
+# INSTALLATION (une seule fois, depuis le téléphone) : ouvrir ce fichier sur github.com, toucher le crayon (Edit),
+# remplacer le nom du fichier en haut par  .github/workflows/android-apk.yml  puis Commit changes.
+# GitHub ne laisse pas un outil externe créer ce dossier sans droit spécial : ce déplacement le contourne.
+#
+# Compile le Cahier numérique en APK Android (Capacitor) et le publie dans l'onglet Releases.
+# Lancement : onglet Actions > « Android APK » > Run workflow, ou modification du fichier android-app/release-trigger.txt.
+# Sans secrets : APK signé avec une clé de TEST (installable sur votre téléphone, pas pour les boutiques).
+# Avec les secrets ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD : APK de production signé.
+name: Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'android-app/release-trigger.txt'
+      - '.github/workflows/android-apk.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Copier le site dans www
+        run: |
+          rm -rf android-app/www && mkdir -p android-app/www
+          cp index.html manifest.webmanifest *.png *.js android-app/www/
+
+      - name: Installer Capacitor
+        working-directory: android-app
+        run: npm install --no-audit --no-fund --legacy-peer-deps
+
+      - name: Creer le projet Android
+        working-directory: android-app
+        run: npx cap add android
+
+      - name: Outil d'images
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick
+
+      - name: Personnaliser (permissions, icones, ecran de demarrage, version)
+        working-directory: android-app
+        run: |
+          set -e
+          RES=android/app/src/main/res
+          M=android/app/src/main/AndroidManifest.xml
+          for p in RECORD_AUDIO MODIFY_AUDIO_SETTINGS POST_NOTIFICATIONS VIBRATE WAKE_LOCK USE_EXACT_ALARM RECEIVE_BOOT_COMPLETED; do
+            grep -q "android.permission.$p" "$M" || sed -i "s#</manifest>#    <uses-permission android:name=\"android.permission.$p\" />\n</manifest>#" "$M"
+          done
+          for d in "mdpi 48 108" "hdpi 72 162" "xhdpi 96 216" "xxhdpi 144 324" "xxxhdpi 192 432"; do
+            set -- $d
+            mkdir -p "$RES/mipmap-$1"
+            convert ../icon-512.png -resize "${2}x${2}" "$RES/mipmap-$1/ic_launcher.png"
+            cp "$RES/mipmap-$1/ic_launcher.png" "$RES/mipmap-$1/ic_launcher_round.png"
+            convert ../icon-maskable-512.png -resize "${3}x${3}" "$RES/mipmap-$1/ic_launcher_foreground.png"
+          done
+          mkdir -p "$RES/values" "$RES/drawable"
+          printf '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#0B1020</color>\n</resources>\n' > "$RES/values/ic_launcher_background.xml"
+          find "$RES" -name 'splash.png' | while read -r f; do
+            case "$f" in *land*) S=1920x1080;; *) S=1080x1920;; esac
+            convert -size "$S" xc:'#0b1020' ../icon-512.png -gravity center -composite "$f"
+          done
+          cat > "$RES/drawable/ic_stat_notify.xml" <<'XML'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+            <path android:fillColor="#FFFFFFFF" android:pathData="M12,22c1.1,0 2,-0.9 2,-2h-4c0,1.1 0.89,2 2,2zM18,16v-5c0,-3.07 -1.64,-5.64 -4.5,-6.32V4c0,-0.83 -0.67,-1.5 -1.5,-1.5s-1.5,0.67 -1.5,1.5v0.68C7.63,5.36 6,7.92 6,11v5l-2,2v1h16v-1l-2,-2z"/>
+          </vector>
+          XML
+          sed -i "s/versionCode [0-9]*/versionCode ${{ github.run_number }}/; s/versionName \"[^\"]*\"/versionName \"1.0.${{ github.run_number }}\"/" android/app/build.gradle
+          grep -n "versionCode\|versionName" android/app/build.gradle
+
+      - name: Synchroniser Capacitor
+        working-directory: android-app
+        run: npx cap sync android
+
+      - name: Cle de test stable (evite de desinstaller entre deux versions)
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: debug-keystore-v1
+
+      - name: Compiler et signer
+        working-directory: android-app
+        env:
+          KS64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -e
+          OUT="Cahier-numerique-${{ github.run_number }}.apk"
+          cd android
+          chmod +x gradlew
+          if [ -n "$KS64" ]; then
+            ./gradlew assembleRelease --no-daemon
+            BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+            echo "$KS64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            "$BT/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
+            "$BT/apksigner" sign --ks "$RUNNER_TEMP/release.keystore" --ks-pass env:KS_PASS --ks-key-alias "$KEY_ALIAS" --key-pass env:KEY_PASS --out "../$OUT" "$RUNNER_TEMP/aligned.apk"
+          else
+            ./gradlew assembleDebug --no-daemon
+            cp app/build/outputs/apk/debug/app-debug.apk "../$OUT"
+          fi
+          echo "APK_PATH=android-app/$OUT" >> "$GITHUB_ENV"
+
+      - name: Publier dans les Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-${{ github.run_number }}
+          name: Cahier numerique Android - build ${{ github.run_number }}
+          body: |
+            APK Android du Cahier numerique (build ${{ github.run_number }}).
+            Telechargez le fichier .apk ci-dessous, ouvrez-le sur le telephone et autorisez l'installation si Android le demande.
+          files: ${{ env.APK_PATH }}
+          make_latest: true
