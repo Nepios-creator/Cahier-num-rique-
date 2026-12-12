@@ -3,7 +3,7 @@
 // POST { mode: "notes"|"lecon", cours?, chap?, sujet?, wiki?, blocks: [{i, t}] }   (jeton de l'utilisateur dans Authorization)
 //  - notes → { blocks: [{ i, t }], restant }   t = texte du bloc ; le texte ajouté est entouré de ⟦ et ⟧, l'original reste intact.
 //  - lecon → { html, points, restant }
-// Les clés Mistral sont dans les secrets (MISTRAL_API_KEY, _2 … _10). Jamais dans l'application.
+// Clés : secrets Supabase (MISTRAL_API_KEY[_2..10], MISTRAL_API_KEYS, GROQ_API_KEY[_2..10], GOOGLE_API_KEY, CLOUDFLARE_*). Jamais dans l'application.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
 const cors = {
@@ -23,48 +23,72 @@ async function getUser(req: Request) {
   return error || !data.user ? null : data.user;
 }
 
-function keys(): string[] {
+/* ---------- IA : Mistral (rotation de clés), puis secours Groq -> Google -> Cloudflare (mêmes secrets que « cn-ia ») ---------- */
+const env = (n: string) => (Deno.env.get(n) || "").trim();
+function keyList(prefix: string, extra: string[] = []): string[] {
   const out: string[] = [];
-  const add = (v?: string | null) => { const k = (v || "").trim(); if (k && !out.includes(k)) out.push(k); };
-  add(Deno.env.get("MISTRAL_API_KEY"));
-  for (let i = 2; i <= 10; i++) add(Deno.env.get(`MISTRAL_API_KEY_${i}`));
-  (Deno.env.get("MISTRAL_API_KEYS") || "").split(",").forEach(add);
+  const add = (v: string) => { const k = v.trim(); if (k && !out.includes(k)) out.push(k); };
+  add(env(prefix));
+  for (let i = 2; i <= 10; i++) add(env(`${prefix}_${i}`));
+  extra.forEach((n) => env(n).split(",").forEach(add));
   return out;
 }
 const cool = new Map<string, number>();
-let rr = 0;
-async function mistral(system: string, user: string, o: { json?: boolean; max?: number; temp?: number } = {}) {
-  const ks = keys();
-  if (!ks.length) throw new Error("no_key");
-  const body: Record<string, unknown> = {
-    model: Deno.env.get("MISTRAL_MODEL") || "mistral-large-latest", temperature: o.temp ?? 0.3, max_tokens: o.max ?? 6000,
-    messages: [{ role: "system", content: system }, { role: "user", content: user }],
+type Opt = { json?: boolean; max?: number; temp?: number };
+
+async function post(url: string, headers: Record<string, string>, body: unknown): Promise<Response> {
+  return await fetch(url, { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(58000) });
+}
+async function mistral(system: string, user: string, o: Opt = {}): Promise<string> {
+  const sys = o.json ? system + "\nRéponds uniquement par un objet JSON valide, sans texte autour." : system;
+  const temperature = o.temp ?? 0.3, max = o.max ?? 6000;
+  const oai = (url: string, model: string, json: boolean) => async (key: string) => {
+    const body: Record<string, unknown> = { model, temperature, max_tokens: max, messages: [{ role: "system", content: sys }, { role: "user", content: user }] };
+    if (json) body.response_format = { type: "json_object" };
+    const r = await post(url, { Authorization: `Bearer ${key}` }, body);
+    if (!r.ok) throw Object.assign(new Error(`http_${r.status}`), { status: r.status });
+    const j = await r.json(); const c = j.choices?.[0]?.message?.content;
+    return Array.isArray(c) ? c.map((x: any) => (typeof x === "string" ? x : String(x?.text ?? ""))).join("") : String(c ?? "");
   };
-  if (o.json) body.response_format = { type: "json_object" };
-  const now = Date.now(), start = rr++ % ks.length;
-  const order = ks.map((_, i) => ks[(start + i) % ks.length]);
-  order.sort((a, b) => ((cool.get(a) || 0) > now ? 1 : 0) - ((cool.get(b) || 0) > now ? 1 : 0));
-  let last = "";
-  for (const key of order) {
-    for (let i = 0; i < 2; i++) {
-      let r: Response;
-      try {
-        r = await fetch("https://api.mistral.ai/v1/chat/completions", {
-          method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" }, body: JSON.stringify(body),
-        });
-      } catch { last = "mistral_network"; await new Promise((s) => setTimeout(s, 800)); continue; }
-      if (r.ok) {
-        const j = await r.json();
-        const c = j.choices?.[0]?.message?.content;
-        return Array.isArray(c) ? c.map((x: any) => (typeof x === "string" ? x : String(x?.text ?? ""))).join("") : String(c ?? "");
-      }
-      last = `mistral_${r.status}`;
-      if ([401, 402, 403, 429].includes(r.status)) { cool.set(key, Date.now() + (r.status === 429 ? 60_000 : 600_000)); break; }
-      if (r.status < 500) throw new Error(last);
-      await new Promise((s) => setTimeout(s, 1500));
+  const google = (model: string) => async (key: string) => {
+    const r = await post(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`, {}, {
+      systemInstruction: { parts: [{ text: sys }] }, contents: [{ role: "user", parts: [{ text: user }] }],
+      generationConfig: { temperature, maxOutputTokens: max, ...(o.json ? { responseMimeType: "application/json" } : {}) },
+    });
+    if (!r.ok) throw Object.assign(new Error(`http_${r.status}`), { status: r.status });
+    const j = await r.json();
+    return (j.candidates?.[0]?.content?.parts || []).map((p: any) => String(p?.text ?? "")).join("");
+  };
+  const cf = (acc: string, model: string) => async (key: string) => {
+    const r = await post(`https://api.cloudflare.com/client/v4/accounts/${acc}/ai/run/${model}`, { Authorization: `Bearer ${key}` },
+      { messages: [{ role: "system", content: sys }, { role: "user", content: user }], max_tokens: Math.min(max, 4000), temperature });
+    if (!r.ok) throw Object.assign(new Error(`http_${r.status}`), { status: r.status });
+    const j = await r.json();
+    return String(j.result?.response ?? "");
+  };
+  const tries: { id: string; run: () => Promise<string> }[] = [];
+  const mm = env("MISTRAL_MODEL") || "mistral-small-latest";
+  keyList("MISTRAL_API_KEY", ["MISTRAL_API_KEYS"]).forEach((k) => tries.push({ id: "m:" + k, run: () => oai("https://api.mistral.ai/v1/chat/completions", mm, !!o.json)(k) }));
+  keyList("GROQ_API_KEY").forEach((k) => tries.push({ id: "g:" + k, run: () => oai("https://api.groq.com/openai/v1/chat/completions", env("GROQ_MODEL") || "llama-3.3-70b-versatile", !!o.json)(k) }));
+  keyList("GOOGLE_API_KEY").forEach((k) => tries.push({ id: "o:" + k, run: () => google(env("GOOGLE_MODEL") || "gemini-2.0-flash")(k) }));
+  const acc = env("CLOUDFLARE_ACCOUNT_ID");
+  if (acc) keyList("CLOUDFLARE_API_TOKEN").forEach((k) => tries.push({ id: "c:" + k, run: () => cf(acc, env("CLOUDFLARE_MODEL") || "@cf/meta/llama-3.3-70b-instruct-fp8-fast")(k) }));
+  if (!tries.length) throw new Error("no_key");
+  const now = Date.now();
+  const ordered = [...tries.filter((t) => (cool.get(t.id) || 0) <= now), ...tries.filter((t) => (cool.get(t.id) || 0) > now)];
+  let last = "ia_indisponible";
+  for (const t of ordered) {
+    try {
+      const txt = await t.run();
+      if (txt && txt.trim()) return txt;
+      last = "reponse_vide";
+    } catch (e) {
+      const st = (e as { status?: number }).status;
+      last = `${t.id[0] === "m" ? "mistral" : t.id[0] === "g" ? "groq" : t.id[0] === "o" ? "google" : "cloudflare"}_${st ?? "reseau"}`;
+      cool.set(t.id, Date.now() + (st === 429 ? 60_000 : st === 402 || st === 401 || st === 403 ? 600_000 : 15_000));
     }
   }
-  throw new Error(last || "mistral_error");
+  throw new Error(last);
 }
 function parseJson(t: string) {
   const s = t.replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "").trim();
@@ -78,8 +102,8 @@ const MAX_PAR_JOUR = 20;
 const S = (v: unknown, n: number) => String(v ?? "").trim().slice(0, n);
 
 async function profil(uid: string) {
-  const { data } = await admin().from("cn_profils").select("statut,est_admin").eq("user_id", uid).maybeSingle();
-  return { admin: data?.est_admin === true, valide: data?.statut === "valide" };
+  const { data } = await admin().from("cn_profils").select("statut,est_admin,pays").eq("user_id", uid).maybeSingle();
+  return { admin: data?.est_admin === true, valide: data?.statut === "valide", pays: String(data?.pays || "").slice(0, 60) };
 }
 async function quota(uid: string, delta: number): Promise<number> {
   const { data, error } = await admin().rpc("cn_carnet_quota", { p_user: uid, p_key: "enrichir", p_delta: delta, p_max: MAX_PAR_JOUR });
@@ -88,7 +112,8 @@ async function quota(uid: string, delta: number): Promise<number> {
 }
 
 const CTX = (b: any) =>
-  `Cours : ${S(b.cours, 120) || "—"}\nChapitre : ${S(b.chap, 160) || "—"}\nSujet : ${S(b.sujet, 200) || "—"}`;
+  `Cours : ${S(b.cours, 120) || "—"}\nChapitre : ${S(b.chap, 160) || "—"}\nSujet : ${S(b.sujet, 200) || "—"}` +
+  (S(b.pays, 60) ? `\nPays d'étude de l'étudiant : ${S(b.pays, 60)} (adapte lois, institutions, exemples et vocabulaire à ce pays ; ne les mélange pas avec ceux d'un autre pays)` : "");
 const WIKI = (b: any) => (S(b.wiki, 4500) ? `\nEXTRAITS DE RÉFÉRENCE (Wikipédia, pour vérifier les faits) :\n${S(b.wiki, 4500)}\n` : "");
 
 /* ================= COMPLÉTER LES NOTES ================= */
@@ -200,6 +225,7 @@ Deno.serve(async (req) => {
     const p = await profil(uid);
     if (!p.admin && !p.valide) return json({ error: "non_valide" }, 403);
     const b = await req.json();
+    b.pays = p.pays;
     const mode = b.mode === "lecon" ? "lecon" : "notes";
     if (!Array.isArray(b.blocks) || !b.blocks.length) return json({ error: "notes_vides" }, 400);
     let restant = 999;
