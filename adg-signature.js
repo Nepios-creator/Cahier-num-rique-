@@ -30,3 +30,9 @@
   if (!tryCarnet()) window.addEventListener('load', tryCarnet);
   try { if (typeof home === 'function' && document.getElementById('app') && document.getElementById('app').querySelector('.top')) put(document.getElementById('app')); } catch (e) {}
 })();
+/* Chargement de v47.js (Compléter en place / Leçon complète), après tous les autres scripts. */
+(function () {
+  if (window.__cn47load) return; window.__cn47load = 1;
+  var go = function () { var s = document.createElement('script'); s.src = 'v47.js?v=1'; document.body.appendChild(s); };
+  if (document.readyState === 'complete') go(); else window.addEventListener('load', go);
+})();
