@@ -100,6 +100,7 @@
     await tok();
     var r = await fetch(SB + '/functions/v1/' + FN, { method: 'POST', headers: Object.assign({}, stH(), { 'Content-Type': 'application/json' }), body: JSON.stringify(body) });
     var j = {}; try { j = await r.json(); } catch (e) {}
+    j.detail = String(j.message || j.msg || j.code || '').slice(0, 120);
     if (!r.ok && !j.error) j.error = 'http_' + r.status;
     j.status = r.status;
     return j;
@@ -111,9 +112,11 @@
     if (e === 'non_connecte') return 'Connectez-vous pour utiliser l’IA.';
     if (e === 'no_key') return 'L’IA n’est pas encore activée côté serveur.';
     if (e === 'notes_vides') return 'Écrivez d’abord quelques notes dans la page.';
-    return 'IA indisponible pour le moment. Réessayez dans un instant.';
+    if (e === 'reseau') return 'Connexion impossible avec le serveur. Vérifiez votre internet. (' + ((j && j.detail) || 'réseau') + ')';
+    return 'IA indisponible pour le moment. Code : ' + e + ((j && j.detail) ? ' — ' + j.detail : '');
   }
-  function missingFn(j) { return j && (j.status === 404 || j.error === 'NOT_FOUND' || /not.?found|http_404/i.test(String(j.error || '') + String(j.message || ''))); }
+  // Fonction absente du serveur (404), ou injoignable depuis le navigateur (une fonction non déployée n'envoie pas d'en-têtes CORS)
+  function missingFn(j) { return j && (j.status === 404 || j.error === 'NOT_FOUND' || /not.?found|http_404/i.test(String(j.error || '') + String(j.message || '')) || (j.error === 'reseau' && navigator.onLine)); }
 
   async function wiki(q) {
     if (!q) return '';
@@ -247,11 +250,11 @@
     try {
       var c = ctx(), w = await wiki((c.sujet || c.chap || c.cours || L[0].t).slice(0, 120));
       j = await call({ mode: 'notes', cours: c.cours, chap: c.chap, sujet: c.sujet, wiki: w, blocks: L.map(function (x) { return { i: x.i, t: x.send }; }) });
-    } catch (e) { j = { error: 'reseau' }; }
+    } catch (e) { j = { error: 'reseau', detail: String((e && e.message) || e).slice(0, 80) }; }
     window.__cn47busy = 0;
     var bar = document.getElementById('cn47bar'); if (bar) bar.remove();
     if (!edEl() || edEl() !== ed) return;               // l'étudiant a quitté la page
-    if (missingFn(j) && typeof OLD_ENR === 'function') { say('Mode de secours (ancienne méthode)'); return OLD_ENR(); }
+    if (missingFn(j) && typeof OLD_ENR === 'function') { say('Fonction « cn-enrichir » pas encore active : ancienne méthode utilisée'); return OLD_ENR(); }
     if (j.error) { say(errMsg(j)); return; }
     var by = {}; L.forEach(function (x) { by[x.i] = x; });
     var spans = [];
@@ -330,10 +333,10 @@
     try {
       var c = ctx(), w = await wiki((c.sujet || c.chap || c.cours || L[0].t).slice(0, 120));
       j = await call({ mode: 'lecon', cours: c.cours, chap: c.chap, sujet: c.sujet, wiki: w, blocks: L.map(function (x) { return { i: x.i, t: x.send }; }) });
-    } catch (e) { j = { error: 'reseau' }; }
+    } catch (e) { j = { error: 'reseau', detail: String((e && e.message) || e).slice(0, 80) }; }
     if (!document.getElementById('cn47l')) return;       // fermé pendant l'attente
     clearInterval(window.__cn47t); window.__cn47t = 0; window.__cn47lessonBusy = 0;
-    if (missingFn(j) && typeof OLD_LECON === 'function') { closeL(); say('Mode de secours (ancienne méthode)'); return OLD_LECON(); }
+    if (missingFn(j) && typeof OLD_LECON === 'function') { closeL(); say('Fonction « cn-enrichir » pas encore active : ancienne méthode utilisée'); return OLD_LECON(); }
     if (j.error || !j.html) { r.innerHTML = '<p class="hint">' + errMsg(j) + '</p><div class="f"><button class="p" id="cn47re">Réessayer</button></div>'; var rb = r.querySelector('#cn47re'); if (rb) rb.onclick = function () { closeL(); leconGo(); }; return; }
     var title = 'Leçon : ' + ((pg.sujet || pg.chap || cur.cours || '').toString().slice(0, 60) || 'ma note');
     r.innerHTML = '<p class="hint">' + (j.points ? j.points + ' points de votre note développés. ' : '') + (typeof j.restant === 'number' ? 'Demandes restantes aujourd’hui : ' + j.restant + '/' + (j.max || 20) + '.' : '') + '</p><div class="lc">' + j.html + '</div>' +
