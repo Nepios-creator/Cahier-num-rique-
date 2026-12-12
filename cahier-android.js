@@ -52,7 +52,21 @@
     busyN = 1;
     try {
       var now = Date.now();
-      var items = CC.pushItems().filter(function (x) { return x.at > now + 3000; }).slice(0, 60);
+      var late = {}; try { late = JSON.parse(localStorage.getItem('cn-late') || '{}'); } catch (e) {}
+      var items = [], seenL = {};
+      CC.pushItems().forEach(function (x) {
+        if (x.at > now + 3000) { items.push(x); return; }
+        /* rappel déjà « en retard » (ex. événement dans 5 min avec rappel 10 min avant) : il sonne une seule fois, tout de suite */
+        var base = String(x.id).split('~')[0];
+        if (seenL[base]) return;
+        seenL[base] = 1;
+        if (late[base] && late[base] < now - 1000) return;            // déjà sonné
+        if (!late[base]) late[base] = now + 4000;
+        items.push({ id: base + '~late', t: x.t, b: x.b, at: late[base] });
+      });
+      Object.keys(late).forEach(function (k) { if (now - late[k] > 7 * 864e5) delete late[k]; });
+      try { localStorage.setItem('cn-late', JSON.stringify(late)); } catch (e) {}
+      items = items.slice(0, 60);
       window.__cnItems = items.map(function (x) { return { id: hash(x.id), at: x.at, t: x.t, b: x.b || '' }; });
       var ok = await perm(items.length > 0);
       var pend = await LN.getPending();
