@@ -9,6 +9,16 @@
   var LIM = /limite (du jour|atteinte)|demandes IA du jour|réponses du jour|utilisé vos \d+|Elles? revien(nent|t) demain/i;
   function adm() { try { return !!(typeof D !== 'undefined' && D && D.adm); } catch (e) { return false; } }
 
+  /* Garde le détail technique de la dernière erreur serveur : affiché uniquement à l'administrateur. */
+  try {
+    var f0 = window.fetch;
+    window.fetch = function (u) {
+      var p = f0.apply(this, arguments);
+      try { if (String(u && u.url || u).indexOf('/functions/v1/') >= 0) p.then(function (r) { if (!r.ok) r.clone().json().then(function (j) { window.__cn48d = (j && (j.detail || j.error)) || ''; }).catch(function () {}); }).catch(function () {}); } catch (e) {}
+      return p;
+    };
+  } catch (e) {}
+
   window.cn48Friendly = function (m) {
     if (typeof m !== 'string') return m;
     if (adm()) return m;
