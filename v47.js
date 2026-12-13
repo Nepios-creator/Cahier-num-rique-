@@ -20,6 +20,7 @@
     '#cn47l .scb{display:flex;flex-direction:column}' +
     '#cn47l .lc{font-size:16px;line-height:1.75;color:#1b1d2e;overflow:auto;-webkit-overflow-scrolling:touch}' +
     '#cn47l .lc h3{margin:22px 0 6px;font-size:19px;color:#3730a3;border-left:4px solid #6366f1;padding-left:10px}' +
+    '#cn47l .lc h2{margin:30px 0 8px;font-size:22px;color:#1e1b4b;border-bottom:2px solid #6366f1;padding-bottom:4px}' +
     '#cn47l .lc p{margin:8px 0}#cn47l .lc ul,#cn47l .lc ol{margin:8px 0;padding-left:22px}#cn47l .lc li{margin:4px 0}';
   document.head.appendChild(st);
 
@@ -83,12 +84,22 @@
     return c.textContent.replace(/ /g, ' ');
   }
 
-  function fullyBold(b) {      // tout le texte du bloc est en gras : c'est un titre
-    var c = b.cloneNode(true);
-    Array.prototype.forEach.call(c.querySelectorAll('.cn47a,[data-cn42]'), function (n) { n.remove(); });
-    if (!c.textContent.trim() || !c.querySelector('b,strong')) return false;
-    Array.prototype.forEach.call(c.querySelectorAll('b,strong'), function (n) { n.remove(); });
-    return !c.textContent.replace(/[\s ]/g, '');
+  function boldShare(b) {      // part du texte réellement affichée en gras (balises b/strong, style, titres)
+    var w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT, { acceptNode: function (n) { return n.parentNode.closest && n.parentNode.closest('.cn47a,[data-cn42]') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT; } });
+    var all = 0, bold = 0, n;
+    while ((n = w.nextNode())) {
+      var t = n.nodeValue.replace(/[\s ]/g, ''); if (!t) continue;
+      all += t.length;
+      var fw = 400; try { var v = getComputedStyle(n.parentElement).fontWeight; fw = /^(bold|bolder)$/.test(v) ? 700 : (parseInt(v, 10) || 400); } catch (e) {}
+      if (fw >= 600) bold += t.length;
+    }
+    return all ? bold / all : 0;
+  }
+  function fullyBold(b) {      // texte en gras = titre, sous-titre ou point : on n'y touche pas
+    var sh = boldShare(b);
+    if (sh >= 0.98) return true;
+    var t = ownText(b).trim();
+    return sh >= 0.85 && t.length < 180 && !/[.!?]$/.test(t);
   }
 
   function collect(ed) {
