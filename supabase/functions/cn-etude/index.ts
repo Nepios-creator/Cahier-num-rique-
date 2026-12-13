@@ -78,19 +78,20 @@ async function mistral(system: string, user: string, o: Opt = {}): Promise<strin
   if (!tries.length) throw new Error("no_key");
   const now = Date.now();
   const ordered = [...tries.filter((t) => (cool.get(t.id) || 0) <= now), ...tries.filter((t) => (cool.get(t.id) || 0) > now)];
-  let last = "ia_indisponible";
+  const errs: string[] = [];
+  const nameOf = (id: string) => (id[0] === "m" ? "mistral" : id[0] === "g" ? "groq" : id[0] === "o" ? "google" : "cloudflare");
   for (const t of ordered) {
     try {
       const txt = await t.run();
-      if (txt && txt.trim()) { lastProv = { m: "mistral", g: "groq", o: "google", c: "cloudflare" }[t.id[0] as "m"] || "?"; lastRaw = txt.slice(0, 90).replace(/\s+/g, " "); return txt; }
-      last = "reponse_vide";
+      if (txt && txt.trim()) { lastProv = nameOf(t.id); lastRaw = txt.slice(0, 90).replace(/\s+/g, " "); return txt; }
+      errs.push(nameOf(t.id) + "_vide");
     } catch (e) {
       const st = (e as { status?: number }).status;
-      last = `${t.id[0] === "m" ? "mistral" : t.id[0] === "g" ? "groq" : t.id[0] === "o" ? "google" : "cloudflare"}_${st ?? "reseau"}`;
+      errs.push(`${nameOf(t.id)}_${st ?? "reseau"}`);
       cool.set(t.id, Date.now() + (st === 429 ? 60_000 : st === 402 || st === 401 || st === 403 ? 600_000 : 15_000));
     }
   }
-  throw new Error(last);
+  throw new Error([...new Set(errs)].join(",") || "ia_indisponible");
 }
 function parseJson(t: string) {
   const s = t.replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "").trim();
