@@ -41,7 +41,7 @@
       if (k === 'limite' || k === 'limite_atteinte') return LIMIT;
       if (k === 'hors_rdc' && window.cn48Block) { try { window.cn48Block('hard'); } catch (x) {} return 'Cette application fonctionne uniquement en République démocratique du Congo.'; }
       if (k === 'profil_requis' && window.cn48Profil) { try { window.cn48Profil(true); } catch (x) {} return 'Indiquez d’abord votre faculté et votre niveau.'; }
-      if (k === 'ia_indisponible' || k === 'erreur' || /^(mistral|groq|google|cloudflare)_/.test(k)) return adm() ? ('Échec : ' + k) : CALM;
+      if (k === 'ia_indisponible' || k === 'erreur' || /^(mistral|groq|google|cloudflare)_/.test(k)) return adm() ? ('Échec : ' + k + (window.__cn48d ? ' — ' + window.__cn48d : '')) : CALM;
       var r = typeof e0 === 'function' ? e0(e) : k;
       return window.cn48Friendly(r);
     };
