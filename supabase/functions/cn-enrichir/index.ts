@@ -34,6 +34,7 @@ function keyList(prefix: string, extra: string[] = []): string[] {
   return out;
 }
 const cool = new Map<string, number>();
+let lastProv = "", lastRaw = "";
 type Opt = { json?: boolean; max?: number; temp?: number };
 
 async function post(url: string, headers: Record<string, string>, body: unknown): Promise<Response> {
@@ -64,13 +65,14 @@ async function mistral(system: string, user: string, o: Opt = {}): Promise<strin
       { messages: [{ role: "system", content: sys }, { role: "user", content: user }], max_tokens: Math.min(max, 4000), temperature });
     if (!r.ok) throw Object.assign(new Error(`http_${r.status}`), { status: r.status });
     const j = await r.json();
-    return String(j.result?.response ?? "");
+    const rr = j.result?.response;
+    return typeof rr === "string" ? rr : rr == null ? "" : JSON.stringify(rr);
   };
   const tries: { id: string; run: () => Promise<string> }[] = [];
   const mm = env("MISTRAL_MODEL") || "mistral-small-latest";
   keyList("MISTRAL_API_KEY", ["MISTRAL_API_KEYS"]).forEach((k) => tries.push({ id: "m:" + k, run: () => oai("https://api.mistral.ai/v1/chat/completions", mm, !!o.json)(k) }));
   keyList("GROQ_API_KEY").forEach((k) => tries.push({ id: "g:" + k, run: () => oai("https://api.groq.com/openai/v1/chat/completions", env("GROQ_MODEL") || "llama-3.3-70b-versatile", !!o.json)(k) }));
-  keyList("GOOGLE_API_KEY").forEach((k) => tries.push({ id: "o:" + k, run: () => google(env("GOOGLE_MODEL") || "gemini-2.0-flash")(k) }));
+  keyList("GOOGLE_API_KEY").forEach((k) => tries.push({ id: "o:" + k, run: () => google(env("GOOGLE_MODEL") || "gemini-2.5-flash")(k) }));
   const acc = env("CLOUDFLARE_ACCOUNT_ID");
   if (acc) keyList("CLOUDFLARE_API_TOKEN").forEach((k) => tries.push({ id: "c:" + k, run: () => cf(acc, env("CLOUDFLARE_MODEL") || "@cf/meta/llama-3.3-70b-instruct-fp8-fast")(k) }));
   if (!tries.length) throw new Error("no_key");
@@ -80,7 +82,7 @@ async function mistral(system: string, user: string, o: Opt = {}): Promise<strin
   for (const t of ordered) {
     try {
       const txt = await t.run();
-      if (txt && txt.trim()) return txt;
+      if (txt && txt.trim()) { lastProv = { m: "mistral", g: "groq", o: "google", c: "cloudflare" }[t.id[0] as "m"] || "?"; lastRaw = txt.slice(0, 90).replace(/\s+/g, " "); return txt; }
       last = "reponse_vide";
     } catch (e) {
       const st = (e as { status?: number }).status;
@@ -99,7 +101,7 @@ function parseJson(t: string) {
     try { return JSON.parse(c); } catch { /* suite */ }
     try { return JSON.parse(fixCtl(c)); } catch { /* suite */ }
   }
-  throw new Error("json_invalide");
+  throw new Error(`json_invalide|${lastProv}|${lastRaw}`);
 }
 // Récupère les blocs {"i":N,"t":"..."} même si le JSON est tronqué ou mal formé.
 function salvageBlocks(raw: string): { i: number; t: string }[] {
@@ -164,7 +166,7 @@ async function notes(b: any) {
     let arr: any[] = [];
     try { const o = parseJson(raw); arr = Array.isArray(o.blocks) ? o.blocks : []; } catch { arr = []; }
     if (!arr.length) arr = salvageBlocks(raw);
-    if (!arr.length) throw new Error("json_invalide");
+    if (!arr.length) throw new Error(`json_invalide|${lastProv}|${raw.slice(0, 90).replace(/\s+/g, " ")}`);
     return arr.map((x: any) => ({ i: Number(x.i), t: String(x.t ?? "") }))
       .filter((x: any) => Number.isFinite(x.i) && x.t.includes("⟦") && x.t.includes("⟧"));
   }).map((p) => p.catch((e) => e)));
