@@ -3,7 +3,7 @@
 // POST { mode: "notes"|"lecon", cours?, chap?, sujet?, wiki?, blocks: [{i, t}] }   (jeton de l'utilisateur dans Authorization)
 //  - notes → { blocks: [{ i, t }], restant }   t = texte du bloc ; le texte ajouté est entouré de ⟦ et ⟧, l'original reste intact.
 //  - lecon → { html, points, restant }
-// Clés : secrets Supabase (MISTRAL_API_KEY[_2..10], MISTRAL_API_KEYS, GROQ_API_KEY[_2..10], GOOGLE_API_KEY, CLOUDFLARE_*). Jamais dans l'application.
+// Les clés Mistral sont dans les secrets (MISTRAL_API_KEY, _2 … _10). Jamais dans l'application.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
 const cors = {
@@ -92,10 +92,26 @@ async function mistral(system: string, user: string, o: Opt = {}): Promise<strin
 }
 function parseJson(t: string) {
   const s = t.replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "").trim();
-  try { return JSON.parse(s); } catch { /* extraction */ }
+  const fixCtl = (x: string) => x.replace(/"((?:[^"\\]|\\.)*)"/gs, (_m, g) => '"' + g.replace(/\n/g, "\\n").replace(/\r/g, "").replace(/\t/g, "\\t") + '"');
   const a = s.indexOf("{"), b = s.lastIndexOf("}");
-  if (a >= 0 && b > a) return JSON.parse(s.slice(a, b + 1));
+  const cands = [s, a >= 0 && b > a ? s.slice(a, b + 1) : ""].filter(Boolean);
+  for (const c of cands) {
+    try { return JSON.parse(c); } catch { /* suite */ }
+    try { return JSON.parse(fixCtl(c)); } catch { /* suite */ }
+  }
   throw new Error("json_invalide");
+}
+// Récupère les blocs {"i":N,"t":"..."} même si le JSON est tronqué ou mal formé.
+function salvageBlocks(raw: string): { i: number; t: string }[] {
+  const out: { i: number; t: string }[] = [];
+  const re = /"i"\s*:\s*"?(\d+)"?\s*,\s*"t"\s*:\s*"((?:[^"\\]|\\.)*)"/gs;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(raw))) {
+    let t = m[2];
+    try { t = JSON.parse('"' + m[2].replace(/\n/g, "\\n").replace(/\r/g, "").replace(/\t/g, "\\t") + '"'); } catch { /* brut */ }
+    out.push({ i: Number(m[1]), t });
+  }
+  return out;
 }
 
 const MAX_PAR_JOUR = 20;
@@ -137,7 +153,7 @@ async function notes(b: any) {
   const batches: { i: number; t: string }[][] = [];
   let cur: { i: number; t: string }[] = [], n = 0;
   for (const x of all) {
-    if (cur.length >= 30 || n + x.t.length > 5000) { batches.push(cur); cur = []; n = 0; }
+    if (cur.length >= 12 || n + x.t.length > 3000) { batches.push(cur); cur = []; n = 0; }
     cur.push(x); n += x.t.length;
   }
   if (cur.length) batches.push(cur);
@@ -145,11 +161,16 @@ async function notes(b: any) {
     const raw = await mistral(NOTES_SYS,
       `${CTX(b)}${WIKI(b)}\nCONTEXTE (toute la page) :\n${ctx}\n\nBLOCS À TRAITER :\n${bt.map((x) => `[${x.i}] ${x.t}`).join("\n")}`,
       { json: true, max: 7000, temp: 0.2 });
-    const o = parseJson(raw);
-    return (Array.isArray(o.blocks) ? o.blocks : []).map((x: any) => ({ i: Number(x.i), t: String(x.t ?? "") }))
+    let arr: any[] = [];
+    try { const o = parseJson(raw); arr = Array.isArray(o.blocks) ? o.blocks : []; } catch { arr = []; }
+    if (!arr.length) arr = salvageBlocks(raw);
+    if (!arr.length) throw new Error("json_invalide");
+    return arr.map((x: any) => ({ i: Number(x.i), t: String(x.t ?? "") }))
       .filter((x: any) => Number.isFinite(x.i) && x.t.includes("⟦") && x.t.includes("⟧"));
-  }));
-  return outs.flat();
+  }).map((p) => p.catch((e) => e)));
+  const good = outs.filter((x) => Array.isArray(x)) as { i: number; t: string }[][];
+  if (!good.length) throw (outs[0] instanceof Error ? outs[0] : new Error("json_invalide"));
+  return good.flat();
 }
 
 /* ================= LEÇON COMPLÈTE ================= */
@@ -235,7 +256,7 @@ Deno.serve(async (req) => {
       reserved = 1;
     }
     const out = mode === "lecon" ? await lecon(b) : { blocks: await notes(b) };
-    return json({ ...out, restant: p.admin ? null : Math.min(restant, MAX_PAR_JOUR), max: MAX_PAR_JOUR });
+    return json({ ...out, restant: p.admin ? null : restant, max: MAX_PAR_JOUR });
   } catch (e) {
     if (reserved) { try { await quota(uid, -1); } catch { /* ignore */ } }
     const m = String((e as Error)?.message || e);
