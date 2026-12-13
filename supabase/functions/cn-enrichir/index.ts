@@ -202,18 +202,22 @@ Règles : éléments essentiels, précis et vraiment utiles à la compréhension
 const NOTES_SYS = `Tu es un enseignant sage et très intelligent qui aide un étudiant dont les notes, prises à la dictée ou à la volée, sont inachevées. Tu complètes comme le ferait un excellent camarade qui connaît parfaitement le cours : avec justesse et utilité pédagogique, en adaptant ta façon de faire à ce que chaque bloc exige réellement. Tes compléments doivent être substantiels, jamais squelettiques.
 Tu reçois : le contexte (cours, chapitre, sujet, pays), ta compréhension d'ensemble de la page, la page entière (blocs numérotés et étiquetés), puis les BLOCS À TRAITER avec la consigne propre à leur étiquette.
 CONSIGNES PAR ÉTIQUETTE
-- COUPEE : phrase manifestement coupée. Écris la suite la plus probable, ⟦…⟧ collée juste après le dernier mot, en t'appuyant sur le bloc qui précède, celui qui suit, le sujet et le cours, pour retrouver l'idée que l'étudiant voulait écrire. Termine la phrase proprement, puis développe l'idée avec une ou deux phrases de plus (explication, précision, conséquence) : le résultat fait au moins deux phrases complètes.
+- COUPEE : phrase manifestement coupée. Écris la suite la plus probable, ⟦…⟧ collée juste après le dernier mot, en t'appuyant sur le bloc qui précède, celui qui suit, le sujet et le cours, pour retrouver l'idée que l'étudiant voulait écrire. Termine la phrase proprement, puis développe l'idée avec deux ou trois phrases de plus (explication, précision, conséquence, exemple) : le résultat fait au moins trois phrases complètes et utiles.
 - SANS_POINT : le bloc n'a pas de point final. Juge d'abord : si la phrase est en réalité complète, ne la « complète » pas, mais tu peux la prolonger si un AJOUT PRÉVU le demande. Si elle est inachevée, traite-la comme COUPEE.
-- TROU : le bloc contient un ou plusieurs marqueurs « ... », « … » ou « ??? » : de la dictée perdue. Chaque marqueur est listé sous « TROUS À COMBLER » avec ce qui le précède et ce qui le suit. Pour chacun, écris dans le champ "gaps" (un texte par trou, dans l'ordre) UNIQUEMENT le texte manquant, qui sera inséré exactement à la place du marqueur. Il doit se raccorder grammaticalement et logiquement à la fin de ce qui précède ET au début de ce qui suit, comme si l'étudiant n'avait rien perdu : reconstitue le mot, le groupe de mots ou les phrases (de quelques mots à trois phrases) qui rendent l'ensemble cohérent, d'après les blocs du dessus et du dessous, le sujet et le cours. Si ce qui suit commence par une majuscule, ton texte finit par un point. Ne répète ni ce qui précède ni ce qui suit. Pour un bloc TROU, ne renvoie pas "t".
-- Un bloc COMPLET ou SANS_POINT portant un AJOUT PRÉVU de mode « phrase » : ajoute à sa fin, entre ⟦ ⟧, une ou deux phrases qui développent l'idée demandée.
-- Les blocs non listés (titres, phrases terminées sans ajout prévu) ne sont JAMAIS modifiés ni continués.
+- TROU : le bloc contient un ou plusieurs marqueurs « ... », « … » ou « ??? » : de la dictée perdue. Chaque marqueur est listé sous « TROUS À COMBLER » avec ce qui le précède et ce qui le suit. Pour chacun, écris dans le champ "gaps" (un texte par trou, dans l'ordre) UNIQUEMENT le texte manquant, qui sera inséré exactement à la place du marqueur. Il doit se raccorder grammaticalement et logiquement à la fin de ce qui précède ET au début de ce qui suit, comme si l'étudiant n'avait rien perdu : reconstitue le mot, le groupe de mots ou les phrases (de quelques mots à quatre phrases) qui rendent l'ensemble cohérent ; CHAQUE trou reçoit un texte, jamais un texte vide : un marqueur en début de bloc appelle ce qui introduit l'idée, un marqueur en fin de bloc appelle la suite de l'idée sur deux à quatre phrases, un marqueur au milieu appelle le raccord, d'après les blocs du dessus et du dessous, le sujet et le cours. Si ce qui suit commence par une majuscule, ton texte finit par un point. Ne répète ni ce qui précède ni ce qui suit. Pour un bloc TROU, ne renvoie pas "t".
+- Un bloc COMPLET ou SANS_POINT portant un AJOUT PRÉVU de mode « phrase » : ajoute à sa fin, entre ⟦ ⟧, deux ou trois phrases qui développent l'idée demandée.
+- Les blocs non listés (titres, sous-titres, phrases terminées sans ajout prévu) ne sont JAMAIS modifiés ni continués. Un texte en gras est presque toujours un titre ou un point : sois prudent, ne le complète jamais.
 RÈGLES
 1. Le texte d'origine reste intact mot pour mot (ponctuation et fautes comprises). Tu n'ajoutes que dans ⟦ ⟧ ; hors de ⟦ ⟧, rien ne change, et les marqueurs « ... » restent en place.
 2. Les compléments reprennent la voix, le temps, le vocabulaire et le niveau de l'étudiant. Pas de « selon… », pas de Markdown, pas de balises, pas de parenthèses explicatives du type « (Comprendre que… ) » : écris le contenu lui-même, comme un cours.
-3. ENRICHISSEMENT PAR PARAGRAPHE (champ "after") : seulement pour un bloc portant un AJOUT PRÉVU de mode « paragraphe ». Écris 1 paragraphe (2 au plus) de 3 à 5 phrases (environ 60 à 120 mots) qui apportent précisément l'élément essentiel indiqué : définition exacte, fondement, mécanisme, condition, distinction, exemple concret, selon ce que la matière exige. Il doit enseigner du nouveau, s'insérer naturellement après le bloc, ne rien répéter, ne rien contredire. N'ajoute un sous-point que si une énumération est nécessaire : commence alors le paragraphe par « – ». Jamais de titre.
+3. ENRICHISSEMENT PAR PARAGRAPHE (champ "after") : seulement pour un bloc portant un AJOUT PRÉVU de mode « paragraphe ». Écris 1 paragraphe (2 au plus) de 4 à 6 phrases (environ 90 à 160 mots) qui apportent précisément l'élément essentiel indiqué : définition exacte, fondement, mécanisme, condition, distinction, exemple concret, selon ce que la matière exige. Il doit enseigner du nouveau, s'insérer naturellement après le bloc, ne rien répéter, ne rien contredire. N'ajoute un sous-point que si une énumération est nécessaire : commence alors le paragraphe par « – ». Jamais de titre.
 4. Exactitude avant tout : tiens compte du pays d'étude et du cours. Ne donne aucune date, aucun numéro d'article, chiffre ou nom propre dont tu n'es pas sûr : reste général ou n'ajoute rien. Ne tire pas de conclusion générale si le contexte ne la soutient pas.
 5. Un bloc qui n'a rien à gagner n'est pas renvoyé.
 Réponds par UN objet JSON : {"blocks":[{"i":numéro,"t":"texte COMPLET du bloc avec les compléments entre ⟦ ⟧ (omets t s'il n'y a rien à ajouter dans le bloc ; pour un bloc TROU, omets t)","gaps":["texte du trou 1","texte du trou 2"] (seulement pour un bloc TROU),"after":["paragraphe d'enrichissement"] (omets after s'il n'y a pas d'AJOUT PRÉVU de mode paragraphe)}]}`;
+
+const GAP_SYS = `Tu es un enseignant sage et très intelligent. Un étudiant a pris ses notes à la dictée et un bloc contient des marqueurs « ... » : de la dictée perdue. On te donne la page entière (contexte), le bloc, et la liste des trous à combler avec ce qui précède et ce qui suit chacun.
+Pour CHAQUE trou listé, écris le texte manquant qui sera inséré exactement à la place du marqueur. Aucun trou ne reste vide. Le texte se raccorde grammaticalement et logiquement à la fin de ce qui précède ET au début de ce qui suit : un trou en début de bloc appelle ce qui introduit l'idée ; un trou en fin de bloc appelle la suite de l'idée, sur deux à quatre phrases utiles ; un trou au milieu appelle le raccord. Si ce qui suit commence par une majuscule, ton texte finit par un point. Appuie-toi sur les blocs du dessus et du dessous, le sujet, le cours et le pays d'étude. Reprends la voix et le niveau de l'étudiant, sans « selon… », sans Markdown, sans parenthèse explicative. N'invente ni date, ni numéro d'article, ni chiffre dont tu n'es pas sûr.
+Réponds par UN objet JSON : {"gaps":["texte du premier trou listé","texte du deuxième trou listé"]}`;
 
 type NB = { i: number; t: string; k: string };
 type Ajout = { mode: "phrase" | "paragraphe"; idee: string };
@@ -261,33 +265,51 @@ async function notes(b: any) {
     if (!arr.length) arr = salvageBlocks(raw);
     if (!arr.length) { if (/"blocks"\s*:\s*\[\s*\]/.test(raw)) return []; throw new Error(`json_invalide|${lastProv}|${raw.slice(0, 90).replace(/\s+/g, " ")}`); }
     const res: { i: number; t: string; after: string[] }[] = [];
+    const pend: { i: number; nb: NB; fills: string[]; after: string[] }[] = [];
     for (const x of arr) {
       const i = Number(x?.i), nb = kinds.get(i);
       if (!nb || !bt.some((y) => y.i === i)) continue;
-      // Garde-fou 1 : phrase complétée seulement si elle est coupée / à trou / prévue au plan, et l'original doit rester intact (réaligné si l'IA a déplacé un « ... »).
+      // Paragraphes d'enrichissement seulement là où la lecture globale en a prévu.
+      const after = wants(i, "paragraphe") && Array.isArray(x.after)
+        ? x.after.map((v: unknown) => S(v, 2000)).filter((v: string) => v.length > 25).slice(0, 2) : [];
+      if (nb.k === "TROU") {      // trous comblés exactement à la place des marqueurs, tous
+        const g = gapsOf(nb.t);
+        const raw0: unknown[] = Array.isArray(x.gaps) ? x.gaps : x.gaps && typeof x.gaps === "object" ? Object.values(x.gaps) : [];
+        pend.push({ i, nb, fills: g.map((_, k) => S(String(raw0[k] ?? "").replace(/[⟦⟧]/g, ""), 1000)), after });
+        continue;
+      }
+      // Garde-fou : phrase complétée seulement si elle est coupée ou prévue au plan, et l'original doit rester intact.
       let t = "";
       const tt = String(x.t ?? "");
-      if (nb.k === "TROU" && Array.isArray(x.gaps)) {      // trous comblés exactement à la place des marqueurs
-        const g = gapsOf(nb.t);
-        let out = "", pos = 0, added = 0;
-        g.forEach((q, k) => {
-          const f = S(String(x.gaps[k] ?? "").replace(/[⟦⟧]/g, ""), 700);
-          out += nb.t.slice(pos, q.end); pos = q.end;
-          if (f.length >= 3) { out += "⟦" + f + "⟧"; added++; }
-        });
-        if (added) t = out + nb.t.slice(pos);
-      }
-      const okKind = nb.k === "COUPEE" || nb.k === "SANS_POINT" || nb.k === "TROU" || wants(i, "phrase");
-      if (!t && okKind && tt.includes("⟦") && tt.includes("⟧")) {
+      const okKind = nb.k === "COUPEE" || nb.k === "SANS_POINT" || wants(i, "phrase");
+      if (okKind && tt.includes("⟦") && tt.includes("⟧")) {
         const r = realign(nb.t, tt);
         const addLen = r ? (r.match(/⟦[\s\S]*?⟧/g) || []).join("").length : 0;
-        if (r && addLen <= 1100) t = r;
+        if (r && addLen <= 1500) t = r;
       }
-      // Garde-fou 2 : paragraphes d'enrichissement seulement là où la lecture globale en a prévu.
-      const after = wants(i, "paragraphe") && Array.isArray(x.after)
-        ? x.after.map((v: unknown) => S(v, 1400)).filter((v: string) => v.length > 25).slice(0, 2) : [];
       if (t || after.length) res.push({ i, t, after });
     }
+    await Promise.all(pend.map(async (p) => {
+      const g = gapsOf(p.nb.t);
+      const miss = p.fills.map((f, k) => (f.length < 3 ? k : -1)).filter((k) => k >= 0);
+      if (miss.length) {      // reprise ciblée : aucun trou ne reste vide
+        try {
+          const o = parseJson(await mistral(GAP_SYS,
+            `${CTX(b)}${theme || idee ? `\nCOMPRÉHENSION D'ENSEMBLE : ${theme} — ${idee}\n` : ""}\nPAGE ENTIÈRE (pour le contexte) :\n${page}\n\nBLOC [${p.i}] : ${p.nb.t}\n\nTROUS À COMBLER (un texte par trou, dans l'ordre) :` +
+            miss.map((k) => `\n(${k + 1}) après « ${g[k].before ? "…" + g[k].before : "(début du bloc)"} » — avant « ${g[k].after ? g[k].after + "…" : "(fin du bloc)"} »`).join(""),
+            { json: true, max: 2500, temp: 0.35 }));
+          const a2: unknown[] = Array.isArray(o.gaps) ? o.gaps : o.gaps && typeof o.gaps === "object" ? Object.values(o.gaps) : [];
+          miss.forEach((k, n) => { const f = S(String(a2[n] ?? "").replace(/[⟦⟧]/g, ""), 1000); if (f.length >= 3) p.fills[k] = f; });
+        } catch { /* on garde ce qui est déjà comblé */ }
+      }
+      let out = "", pos = 0, added = 0;
+      g.forEach((q, k) => {
+        out += p.nb.t.slice(pos, q.end); pos = q.end;
+        if (p.fills[k] && p.fills[k].length >= 3) { out += "⟦" + p.fills[k] + "⟧"; added++; }
+      });
+      const t = added ? out + p.nb.t.slice(pos) : "";
+      if (t || p.after.length) res.push({ i: p.i, t, after: p.after });
+    }));
     return res;
   }).map((p) => p.catch((e) => e)));
   const good = outs.filter((x) => Array.isArray(x)) as { i: number; t: string; after: string[] }[][];
@@ -296,25 +318,27 @@ async function notes(b: any) {
 }
 
 /* ================= LEÇON COMPLÈTE ================= */
-const PLAN_SYS = `Tu es un professeur. On te donne les notes d'un étudiant (blocs numérotés). Ta tâche : dresser le PLAN EXHAUSTIF d'une leçon qui couvrira TOUT ce que contiennent ces notes.
-Relève chaque point distinct, sans en oublier un seul : titres, définitions, énumérations (chaque élément compte), exemples, chiffres, noms propres, formules, causes, conséquences, remarques, questions. Regroupe seulement ce qui est vraiment le même point. Ordonne dans l'ordre pédagogique le plus naturel (en général celui des notes).
-Réponds par UN objet JSON : {"titre":string,"intro":string (de quoi parle cette leçon, une phrase),"points":[{"id":1,"titre":string,"notes":"ce que disent les notes sur ce point, fidèlement, avec les mots de l'étudiant","blocs":[numéros des blocs concernés]}]}`;
+const PLAN_SYS = `Tu es un professeur qui conçoit un MINI-SYLLABUS à partir des notes d'un étudiant (blocs numérotés). Tu dresses le PLAN EXHAUSTIF d'une leçon qui couvrira TOUT ce que contiennent ces notes, dans un ordre pédagogique cohérent.
+D'abord, dégage le fil conducteur : la question centrale que traite cette page (en une phrase), en t'aidant du cours, du chapitre et du sujet. Ensuite relève chaque point distinct, sans en oublier un seul : titres, définitions, énumérations (chaque élément compte), exemples, chiffres, noms propres, formules, causes, conséquences, remarques, questions. Regroupe seulement ce qui est vraiment le même point.
+Organise les points en 2 à 6 PARTIES logiques (une seule si la page est très courte), avec un titre de partie clair. Ordonne parties et points du plus général au plus particulier, du cadre vers l'application, de la définition vers les conséquences ; tu peux réordonner par rapport aux notes si cela rend la leçon plus compréhensible, mais aucun point ne doit disparaître. Pour chaque point, écris « lien » : une phrase qui dit pourquoi ce point est là, à quoi il se rattache dans le fil conducteur et ce qu'il apporte après le point précédent. Un point qui semble isolé ou hors sujet doit être rattaché à son vrai cadre (sujet, chapitre, cours) ou placé dans la partie où il prend sens ; ne le laisse jamais surgir sans explication.
+Réponds par UN objet JSON : {"titre":string,"fil":"la question centrale de la leçon, en une phrase","intro":string (de quoi parle cette leçon, une phrase),"points":[{"id":1,"partie":"titre de la partie","titre":string,"lien":"pourquoi ce point est ici et comment il se rattache au précédent et à l'ensemble","notes":"ce que disent les notes sur ce point, fidèlement, avec les mots de l'étudiant","blocs":[numéros des blocs concernés]}]}`;
 
 const SEC_SYS = `Tu es un excellent professeur d'université qui rédige la leçon complète qu'un étudiant relira pour apprendre. Tu rédiges la partie de la leçon qui correspond aux POINTS donnés.
 Pour CHAQUE point, dans l'ordre, écris : <h3 data-p="ID">titre du point</h3> puis un développement naturel, fluide et profond, en paragraphes <p> : explique d'abord clairement l'idée en mots simples, définis chaque terme technique à sa première apparition, explique le pourquoi et le comment (mécanisme, raisonnement, causes, conséquences), donne un exemple concret ou une image parlante, relie ce point au précédent et au suivant. Intègre TOUS les éléments des notes de ce point (chaque élément d'une énumération, chaque chiffre, chaque nom) sans en omettre ni en déformer aucun, et complète ce que les notes laissent inachevé. Une courte liste <ul><li> est permise pour une vraie énumération ; ne remplace jamais l'explication par des puces.
+Pour chaque point tu reçois sa PARTIE, sa PLACE dans la leçon, le point précédent, le point suivant et le fil conducteur. Ouvre chaque point par une ou deux phrases de transition qui le relient explicitement à ce qui précède et à l'ensemble : dis pourquoi on en parle ici et situe-le dans le cadre du cours, du chapitre et du fil conducteur ; un point ne doit jamais surgir de nulle part. Quand c'est naturel, annonce brièvement le point suivant en fin de développement. Les points forment un tout : la leçon se lit comme un seul enseignement continu, pas comme des fiches juxtaposées.
 Termine chaque point par <p><strong>À retenir :</strong> …</p> (une ou deux phrases).
 Style : français clair, ton d'un cours bien enseigné, phrases variées, pas de remplissage, pas de « dans cette section », pas de méta-commentaire. Exactitude d'abord : n'invente aucun fait ; si un détail est incertain, reste général.
 Balises autorisées seulement : h3, p, ul, ol, li, strong, em. Pas de Markdown, pas de h1/h2. Formules en texte simple.`;
 
 const INTRO_SYS = `Tu es un professeur. Écris l'introduction et la conclusion d'une leçon dont tu connais le plan. Réponds par UN objet JSON : {"intro":"HTML","conclusion":"HTML"}.
-intro : 2 paragraphes <p> qui situent le sujet, son importance, et annoncent le fil de la leçon (sans lister mécaniquement les titres).
-conclusion : un paragraphe <p> de synthèse qui relie les points entre eux, puis <h3>Pour réviser</h3> et un <ul> de 4 à 6 questions d'auto-évaluation <li> (sans réponses). Balises autorisées : p, h3, ul, li, strong, em.`;
+intro : 2 paragraphes <p> qui situent le sujet, son importance, et annoncent le fil conducteur de la leçon et l'enchaînement de ses parties (sans lister mécaniquement les titres).
+conclusion : un paragraphe <p> de synthèse qui relie les parties et les points entre eux autour du fil conducteur, puis <h3>Pour réviser</h3> et un <ul> de 4 à 6 questions d'auto-évaluation <li> (sans réponses). Balises autorisées : p, h3, ul, li, strong, em.`;
 
 const cleanHtml = (h: string) => {
   const t = h.replace(/^```(?:html)?\s*/i, "").replace(/```\s*$/, "");
   return t
-    .replace(/<(?!\/?(?:h3|p|ul|ol|li|strong|em)\b)[^>]*>/gi, "")
-    .replace(/<(\/?)(h3|p|ul|ol|li|strong|em)\b([^>]*)>/gi, (_m, s: string, tag: string, attrs: string) => {
+    .replace(/<(?!\/?(?:h2|h3|p|ul|ol|li|strong|em)\b)[^>]*>/gi, "")
+    .replace(/<(\/?)(h2|h3|p|ul|ol|li|strong|em)\b([^>]*)>/gi, (_m, s: string, tag: string, attrs: string) => {
       const dp = /data-p="(\d+)"/.exec(attrs);
       return `<${s}${tag.toLowerCase()}${!s && dp ? ` data-p="${dp[1]}"` : ""}>`;
     });
@@ -326,16 +350,20 @@ async function lecon(b: any) {
   if (!all.length) throw new Error("notes_vides");
   const src = all.map((x) => `[${x.i}] ${x.t}`).join("\n").slice(0, 30000);
   const plan = parseJson(await mistral(PLAN_SYS, `${CTX(b)}\n\nNOTES :\n${src}`, { json: true, max: 7000, temp: 0.1 }));
-  const pts: { id: number; titre: string; notes: string }[] = (Array.isArray(plan.points) ? plan.points : [])
-    .map((p: any, k: number) => ({ id: k + 1, titre: S(p.titre, 160), notes: S(p.notes, 2500) })).filter((p: any) => p.titre).slice(0, 40);
+  const pts: { id: number; titre: string; notes: string; partie: string; lien: string }[] = (Array.isArray(plan.points) ? plan.points : [])
+    .map((p: any, k: number) => ({ id: k + 1, titre: S(p.titre, 160), notes: S(p.notes, 2500), partie: S(p.partie, 120), lien: S(p.lien, 400) })).filter((p: any) => p.titre).slice(0, 40);
   if (!pts.length) throw new Error("plan_vide");
-  const outline = pts.map((p) => `${p.id}. ${p.titre}`).join("\n");
+  const fil = S(plan.fil, 400);
+  const parts: string[] = [];
+  pts.forEach((p) => { if (p.partie && !parts.includes(p.partie)) parts.push(p.partie); });
+  let lastPart = "";
+  const outline = pts.map((p) => { const head = p.partie && p.partie !== lastPart ? `${lastPart ? "\n" : ""}PARTIE : ${p.partie}\n` : ""; lastPart = p.partie || lastPart; return `${head}${p.id}. ${p.titre}`; }).join("\n");
   const groups: typeof pts[] = [];
   for (let k = 0; k < pts.length; k += 3) groups.push(pts.slice(k, k + 3));
   const write = async (g: typeof pts) => {
     const raw = await mistral(SEC_SYS,
-      `${CTX(b)}${WIKI(b)}\nPLAN GÉNÉRAL DE LA LEÇON (pour situer les points) :\n${outline}\n\nPOINTS À RÉDIGER :\n` +
-      g.map((p) => `--- Point ${p.id} : ${p.titre}\nNotes de l'étudiant : ${p.notes}`).join("\n\n"),
+      `${CTX(b)}${WIKI(b)}${fil ? `\nFIL CONDUCTEUR DE LA LEÇON : ${fil}\n` : ""}\nPLAN GÉNÉRAL DE LA LEÇON (pour situer les points) :\n${outline}\n\nPOINTS À RÉDIGER :\n` +
+      g.map((p) => `--- Point ${p.id} : ${p.titre}\nPartie : ${p.partie || "—"}\nPlace dans la leçon : ${p.lien || "—"}\nPoint précédent : ${pts[p.id - 2]?.titre || "(aucun : c'est le premier point)"}\nPoint suivant : ${pts[p.id]?.titre || "(aucun : c'est le dernier point)"}\nNotes de l'étudiant : ${p.notes}`).join("\n\n"),
       { max: 7000, temp: 0.4 });
     return cleanHtml(raw);
   };
@@ -351,10 +379,19 @@ async function lecon(b: any) {
   }
   let intro = "", conclusion = "";
   try {
-    const o = parseJson(await mistral(INTRO_SYS, `${CTX(b)}\nTitre : ${S(plan.titre, 160)}\nPLAN :\n${outline}`, { json: true, max: 1800, temp: 0.4 }));
+    const o = parseJson(await mistral(INTRO_SYS, `${CTX(b)}\nTitre : ${S(plan.titre, 160)}${fil ? `\nFil conducteur : ${fil}` : ""}\nPLAN :\n${outline}`, { json: true, max: 1800, temp: 0.4 }));
     intro = cleanHtml(String(o.intro || "")); conclusion = cleanHtml(String(o.conclusion || ""));
   } catch { /* la leçon reste complète sans intro/conclusion */ }
-  const html = (intro + secs.join("\n") + conclusion).replace(/ data-p="\d+"/g, "");
+  let body = secs.join("\n");
+  if (parts.length > 1) {      // titres de parties : le mini-syllabus se lit comme un tout structuré
+    const seen = new Set<string>();
+    for (const p of pts) {
+      if (!p.partie || seen.has(p.partie)) continue;
+      seen.add(p.partie);
+      body = body.replace(new RegExp(`<h3 data-p="${p.id}">`), (m) => `<h2>${p.partie.replace(/[<>&]/g, "")}</h2>${m}`);
+    }
+  }
+  const html = (intro + body + conclusion).replace(/ data-p="\d+"/g, "");
   return { html, titre: S(plan.titre, 160), points: pts.length };
 }
 
