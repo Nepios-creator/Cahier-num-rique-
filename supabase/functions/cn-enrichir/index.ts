@@ -182,6 +182,18 @@ function realign(orig: string, t: string): string | null {
   return out + orig.slice(pos);
 }
 
+// Repère chaque marqueur « ... » / « … » / « ??? » d'un bloc, avec le texte juste avant et juste après.
+type Gap = { end: number; before: string; after: string };
+function gapsOf(t: string): Gap[] {
+  const out: Gap[] = [], re = /\.{3,}|…|\?\?\?/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(t))) {
+    const end = m.index + m[0].length;
+    out.push({ end, before: t.slice(Math.max(0, m.index - 80), m.index).trim(), after: t.slice(end, end + 80).trim() });
+  }
+  return out;
+}
+
 const BRIEF_SYS = `Tu es un professeur expérimenté qui relit la page de notes d'un étudiant AVANT de la compléter. Tu comprends d'abord ce que la page enseigne, puis tu repères ce qu'un bon cours de CETTE matière ne devrait pas manquer ici, et où l'insérer.
 Réponds par UN objet JSON : {"theme":"matière et sujet précis","idee":"ce que raconte cette page, en 1 ou 2 phrases","ajouts":[{"apres":numéro d'un bloc,"mode":"phrase" ou "paragraphe","idee":"ce qu'il faut apporter : notion, définition, base légale, mécanisme, condition, distinction, exemple, exception, conséquence… en une phrase","raison":"pourquoi c'est essentiel à cet endroit"}]}
 Deux modes : « phrase » = une ou deux phrases qui prolongent le bloc dans le même paragraphe (expliquer un terme, justifier une affirmation sèche, préciser une idée) ; « paragraphe » = un nouveau paragraphe de développement (définition complète, mécanisme, cadre juridique, exemple détaillé, comparaison). Mélange les deux selon ce que chaque endroit exige.
@@ -192,7 +204,7 @@ Tu reçois : le contexte (cours, chapitre, sujet, pays), ta compréhension d'ens
 CONSIGNES PAR ÉTIQUETTE
 - COUPEE : phrase manifestement coupée. Écris la suite la plus probable, ⟦…⟧ collée juste après le dernier mot, en t'appuyant sur le bloc qui précède, celui qui suit, le sujet et le cours, pour retrouver l'idée que l'étudiant voulait écrire. Termine la phrase proprement, puis développe l'idée avec une ou deux phrases de plus (explication, précision, conséquence) : le résultat fait au moins deux phrases complètes.
 - SANS_POINT : le bloc n'a pas de point final. Juge d'abord : si la phrase est en réalité complète, ne la « complète » pas, mais tu peux la prolonger si un AJOUT PRÉVU le demande. Si elle est inachevée, traite-la comme COUPEE.
-- TROU : le bloc contient « ... », « … » ou « ??? » (idée coupée, début ou fin manquant). CONSERVE le marqueur tel quel et écris juste après lui, entre ⟦ ⟧, ce qui manque le plus probablement, en cohérence avec les blocs du dessus et du dessous : reconstitue l'idée en une à trois phrases complètes (mots manquants, sujet, verbe, suite), pas une simple étiquette.
+- TROU : le bloc contient un ou plusieurs marqueurs « ... », « … » ou « ??? » : de la dictée perdue. Chaque marqueur est listé sous « TROUS À COMBLER » avec ce qui le précède et ce qui le suit. Pour chacun, écris dans le champ "gaps" (un texte par trou, dans l'ordre) UNIQUEMENT le texte manquant, qui sera inséré exactement à la place du marqueur. Il doit se raccorder grammaticalement et logiquement à la fin de ce qui précède ET au début de ce qui suit, comme si l'étudiant n'avait rien perdu : reconstitue le mot, le groupe de mots ou les phrases (de quelques mots à trois phrases) qui rendent l'ensemble cohérent, d'après les blocs du dessus et du dessous, le sujet et le cours. Si ce qui suit commence par une majuscule, ton texte finit par un point. Ne répète ni ce qui précède ni ce qui suit. Pour un bloc TROU, ne renvoie pas "t".
 - Un bloc COMPLET ou SANS_POINT portant un AJOUT PRÉVU de mode « phrase » : ajoute à sa fin, entre ⟦ ⟧, une ou deux phrases qui développent l'idée demandée.
 - Les blocs non listés (titres, phrases terminées sans ajout prévu) ne sont JAMAIS modifiés ni continués.
 RÈGLES
@@ -201,7 +213,7 @@ RÈGLES
 3. ENRICHISSEMENT PAR PARAGRAPHE (champ "after") : seulement pour un bloc portant un AJOUT PRÉVU de mode « paragraphe ». Écris 1 paragraphe (2 au plus) de 3 à 5 phrases (environ 60 à 120 mots) qui apportent précisément l'élément essentiel indiqué : définition exacte, fondement, mécanisme, condition, distinction, exemple concret, selon ce que la matière exige. Il doit enseigner du nouveau, s'insérer naturellement après le bloc, ne rien répéter, ne rien contredire. N'ajoute un sous-point que si une énumération est nécessaire : commence alors le paragraphe par « – ». Jamais de titre.
 4. Exactitude avant tout : tiens compte du pays d'étude et du cours. Ne donne aucune date, aucun numéro d'article, chiffre ou nom propre dont tu n'es pas sûr : reste général ou n'ajoute rien. Ne tire pas de conclusion générale si le contexte ne la soutient pas.
 5. Un bloc qui n'a rien à gagner n'est pas renvoyé.
-Réponds par UN objet JSON : {"blocks":[{"i":numéro,"t":"texte COMPLET du bloc avec les compléments entre ⟦ ⟧ (omets t s'il n'y a rien à ajouter dans le bloc)","after":["paragraphe d'enrichissement"] (omets after s'il n'y a pas d'AJOUT PRÉVU de mode paragraphe)}]}`;
+Réponds par UN objet JSON : {"blocks":[{"i":numéro,"t":"texte COMPLET du bloc avec les compléments entre ⟦ ⟧ (omets t s'il n'y a rien à ajouter dans le bloc ; pour un bloc TROU, omets t)","gaps":["texte du trou 1","texte du trou 2"] (seulement pour un bloc TROU),"after":["paragraphe d'enrichissement"] (omets after s'il n'y a pas d'AJOUT PRÉVU de mode paragraphe)}]}`;
 
 type NB = { i: number; t: string; k: string };
 type Ajout = { mode: "phrase" | "paragraphe"; idee: string };
@@ -239,7 +251,8 @@ async function notes(b: any) {
   const kinds = new Map(all.map((x) => [x.i, x] as const));
 
   const outs = await Promise.all(batches.map(async (bt) => {
-    const list = bt.map((x) => `[${x.i}] (${x.k}) ${x.t}` + (plan[x.i] ? "\n" + plan[x.i].map((a) => `   AJOUT PRÉVU (mode ${a.mode}) : ${a.idee}`).join("\n") : "")).join("\n");
+    const list = bt.map((x) => `[${x.i}] (${x.k}) ${x.t}` + (x.k === "TROU" ? "\n   TROUS À COMBLER (un texte par trou, dans l'ordre) :" + gapsOf(x.t).map((q, k) => `\n   (${k + 1}) après « ${q.before ? "…" + q.before : "(début du bloc)"} » — avant « ${q.after ? q.after + "…" : "(fin du bloc)"} »`).join("") : "") +
+      (plan[x.i] ? "\n" + plan[x.i].map((a) => `   AJOUT PRÉVU (mode ${a.mode}) : ${a.idee}`).join("\n") : "")).join("\n");
     const raw = await mistral(NOTES_SYS,
       `${CTX(b)}${WIKI(b)}${theme || idee ? `\nCOMPRÉHENSION D'ENSEMBLE : ${theme} — ${idee}\n` : ""}\nPAGE ENTIÈRE (pour le contexte) :\n${page}\n\nBLOCS À TRAITER :\n${list}`,
       { json: true, max: 7000, temp: 0.35 });
@@ -254,8 +267,18 @@ async function notes(b: any) {
       // Garde-fou 1 : phrase complétée seulement si elle est coupée / à trou / prévue au plan, et l'original doit rester intact (réaligné si l'IA a déplacé un « ... »).
       let t = "";
       const tt = String(x.t ?? "");
+      if (nb.k === "TROU" && Array.isArray(x.gaps)) {      // trous comblés exactement à la place des marqueurs
+        const g = gapsOf(nb.t);
+        let out = "", pos = 0, added = 0;
+        g.forEach((q, k) => {
+          const f = S(String(x.gaps[k] ?? "").replace(/[⟦⟧]/g, ""), 700);
+          out += nb.t.slice(pos, q.end); pos = q.end;
+          if (f.length >= 3) { out += "⟦" + f + "⟧"; added++; }
+        });
+        if (added) t = out + nb.t.slice(pos);
+      }
       const okKind = nb.k === "COUPEE" || nb.k === "SANS_POINT" || nb.k === "TROU" || wants(i, "phrase");
-      if (okKind && tt.includes("⟦") && tt.includes("⟧")) {
+      if (!t && okKind && tt.includes("⟦") && tt.includes("⟧")) {
         const r = realign(nb.t, tt);
         const addLen = r ? (r.match(/⟦[\s\S]*?⟧/g) || []).join("").length : 0;
         if (r && addLen <= 1100) t = r;
