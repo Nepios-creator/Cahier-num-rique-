@@ -1,7 +1,7 @@
 // Edge Function « cn-enrichir » : « Compléter mes notes » (en place, dans le contexte) et « Leçon complète » (couvre tous les points).
 // Fichier autonome (aucun import local) : il peut être collé tel quel dans l'éditeur du tableau de bord Supabase.
 // POST { mode: "notes"|"lecon", cours?, chap?, sujet?, wiki?, blocks: [{i, t}] }   (jeton de l'utilisateur dans Authorization)
-//  - notes → { blocks: [{ i, t }], restant }   t = texte du bloc ; le texte ajouté est entouré de ⟦ et ⟧, l'original reste intact.
+//  - notes → { blocks: [{ i, t, after }], restant }   t = texte du bloc ; le texte ajouté est entouré de ⟦ et ⟧, l'original reste intact ; after = paragraphes d'enrichissement à insérer après le bloc.
 //  - lecon → { html, points, restant }
 // Les clés Mistral sont dans les secrets (MISTRAL_API_KEY, _2 … _10). Jamais dans l'application.
 import { createClient } from "jsr:@supabase/supabase-js@2";
@@ -135,42 +135,102 @@ const CTX = (b: any) =>
 const WIKI = (b: any) => (S(b.wiki, 4500) ? `\nEXTRAITS DE RÉFÉRENCE (Wikipédia, pour vérifier les faits) :\n${S(b.wiki, 4500)}\n` : "");
 
 /* ================= COMPLÉTER LES NOTES ================= */
-const NOTES_SYS = `Tu es un enseignant qui aide un étudiant dont les notes, prises à la dictée ou à la volée, sont incomplètes : phrases coupées, idées à peine esquissées, marqueurs « ??? ».
-On te donne le CONTEXTE (toute la page) puis des BLOCS numérotés à traiter. Pour chaque bloc, enrichis-le de façon naturelle, comme si l'étudiant avait eu le temps de finir sa phrase.
-RÈGLES ABSOLUES :
-1. Le texte d'origine reste INTACT, mot pour mot, y compris la ponctuation et les fautes. Tu AJOUTES seulement, et tout ajout est placé entre ⟦ et ⟧. Hors de ⟦ ⟧, rien ne change.
-2. Phrase coupée ou inachevée (« Il se compose », « Le potentiel d'action est ») : écris la suite exacte, ⟦…⟧ collé juste après le dernier mot, jusqu'à une phrase correcte et terminée par un point.
-3. Marqueur « ??? » ou « ... » : laisse-le, et ajoute le contenu manquant juste après, entre ⟦ ⟧.
-4. Idée complète mais sèche (un terme sans définition, une notion sans explication ni exemple) : ajoute à la fin du bloc une ou deux phrases ⟦ ⟧ qui l'expliquent clairement, dans le même style et la même personne que la note.
-5. Tiens compte du CONTEXTE de toute la page : ne répète pas ce qu'un autre bloc dit déjà, reste cohérent avec le sujet et le vocabulaire du cours. Un titre ne reçoit pas d'ajout, sauf s'il est coupé.
-6. Exactitude : n'invente rien. Si tu n'es pas sûr, n'ajoute rien à ce bloc. N'écris jamais « selon Wikipédia », ni de titre, ni de liste, ni de balises, ni de Markdown : du texte courant seulement.
-7. Un bloc qui n'a rien à gagner n'est pas renvoyé.
-Réponds par UN objet JSON : {"blocks":[{"i":numéro,"t":"le texte COMPLET du bloc avec les ajouts entre ⟦ ⟧"}]}`;
+// 1) diagnostic de chaque bloc (code, pas IA) ; 2) lecture globale de la page : thème + seuls ajouts essentiels ;
+// 3) rédaction ciblée par lots ; 4) garde-fous : le texte d'origine ne peut jamais être modifié.
+const FUNC = /^(de|du|des|d|la|le|les|l|un|une|et|ou|que|qu|qui|quoi|dont|à|au|aux|en|dans|par|pour|sur|sous|avec|sans|est|sont|a|ont|se|ne|ce|cette|ces|son|sa|ses|leur|leurs|comme|mais|donc|car|si|lorsque|quand|ainsi|alors|selon|entre|vers|chez|plus|très|tout|tous|toute|toutes|être|avoir|peut|doit|doivent|peuvent)$/i;
+function kindOf(raw: string): string {
+  const titre = /^\(titre\)\s*/i.test(raw);
+  const t = raw.replace(/^\(titre\)\s*/i, "").trim();
+  if (titre) return "TITRE";
+  if (/\.{3}|…|\?\?\?/.test(t)) return "TROU";
+  if (t.length < 130 && !/[.!?:;»)]$/.test(t) && /^(\d+|[IVXLC]+|[A-Za-z])\s*[.)°-]\s+\S/.test(t)) return "TITRE";
+  if (t.length < 120 && !/[.!?]$/.test(t) && /^(chapitre|section|titre|partie|paragraphe|introduction|conclusion|sous-titre)\b/i.test(t)) return "TITRE";
+  const last = (/([\p{L}]+)['’]?\s*$/u.exec(t) || [])[1] || "";
+  if (/[,;]$/.test(t) || /['’]$/.test(t) || (/\p{L}$/u.test(t) && FUNC.test(last))) return "COUPEE";
+  if (!/[.!?:»)”"]$/.test(t)) return "SANS_POINT";
+  return "COMPLET";
+}
 
+const BRIEF_SYS = `Tu es un professeur expérimenté qui relit la page de notes d'un étudiant AVANT de la compléter. Tu comprends d'abord ce que la page enseigne, puis tu repères ce qu'un bon cours de CETTE matière ne devrait pas manquer ici.
+Réponds par UN objet JSON : {"theme":"matière et sujet précis","idee":"ce que raconte cette page, en 1 ou 2 phrases","ajouts":[{"apres":numéro d'un bloc,"idee":"ce qu'il faut ajouter : notion, définition, base légale, mécanisme, condition, distinction, exemple, exception… en une phrase","raison":"pourquoi c'est essentiel à cet endroit"}]}
+Règles pour « ajouts » : uniquement des éléments essentiels, précis et vraiment utiles à la compréhension ou à l'examen, adaptés à la nature de ces notes (droit, médecine, maths, histoire… n'attendent pas le même type d'enrichissement). Environ un ajout pour six blocs, huit au maximum ; aucun si la page n'a rien d'essentiel à gagner. Jamais sur un titre, jamais pour répéter ce qui est déjà écrit. « apres » est le bloc de contenu après lequel l'ajout s'insère le plus naturellement. Ne propose rien dont tu n'es pas sûr (pas de date, d'article ou de chiffre incertain).`;
+
+const NOTES_SYS = `Tu es un enseignant sage et très intelligent qui aide un étudiant dont les notes, prises à la dictée ou à la volée, sont inachevées. Tu complètes comme le ferait un excellent camarade qui connaît parfaitement le cours : avec justesse, discrétion et utilité pédagogique, en adaptant ta façon de faire à ce que chaque bloc exige réellement.
+Tu reçois : le contexte (cours, chapitre, sujet, pays), ta compréhension d'ensemble de la page, la page entière (blocs numérotés et étiquetés), puis les BLOCS À TRAITER avec la consigne propre à leur étiquette.
+CONSIGNES PAR ÉTIQUETTE
+- COUPEE : phrase manifestement coupée. Écris la suite la plus probable, ⟦…⟧ collée juste après le dernier mot, en t'appuyant sur le bloc qui précède, celui qui suit, le sujet et le cours, pour retrouver l'idée que l'étudiant voulait écrire. Termine par un point. Souvent une demi-phrase suffit ; deux phrases au plus.
+- SANS_POINT : le bloc n'a pas de point final. Juge d'abord : si la phrase est en réalité complète, n'ajoute RIEN à t. Si elle est inachevée, complète-la comme ci-dessus.
+- TROU : le bloc contient « ... », « … » ou « ??? » (idée coupée, début ou fin manquant). Garde le marqueur et écris juste après lui, entre ⟦ ⟧, ce qui manque le plus probablement, en cohérence avec les blocs du dessus et du dessous. Si le bloc suivant reprend déjà la suite, ne fais que le lien minimal.
+- Les blocs non listés (titres, phrases terminées) ne sont JAMAIS modifiés ni continués.
+RÈGLES
+1. Le texte d'origine reste intact mot pour mot (ponctuation et fautes comprises). Tu n'ajoutes que dans ⟦ ⟧ ; hors de ⟦ ⟧, rien ne change.
+2. Les compléments gardent la voix, le temps, le vocabulaire et le niveau de l'étudiant. Pas de « selon… », pas de Markdown, pas de balises.
+3. ENRICHISSEMENT (champ "after") : seulement pour un bloc qui porte un « AJOUT PRÉVU ». Écris 1 paragraphe (2 au plus) de 2 à 4 phrases qui apportent précisément l'élément essentiel indiqué : définition exacte, fondement, mécanisme, condition, distinction, exemple, selon ce que la matière exige. Il doit enseigner du nouveau, s'insérer naturellement après le bloc, ne rien répéter, ne rien contredire. N'ajoute un sous-point que si une énumération est nécessaire : commence alors le paragraphe par « – ». Jamais de titre.
+4. Exactitude avant tout : tiens compte du pays d'étude et du cours. Ne donne aucune date, aucun numéro d'article, chiffre ou nom propre dont tu n'es pas sûr : reste général ou n'ajoute rien.
+5. Mieux vaut peu et juste que beaucoup. Un bloc qui n'a rien à gagner n'est pas renvoyé.
+Réponds par UN objet JSON : {"blocks":[{"i":numéro,"t":"texte COMPLET du bloc avec les compléments entre ⟦ ⟧ (omets t s'il n'y a rien à compléter dans la phrase)","after":["paragraphe d'enrichissement"] (omets after s'il n'y a pas d'AJOUT PRÉVU)}]}`;
+
+type NB = { i: number; t: string; k: string };
 async function notes(b: any) {
-  const all: { i: number; t: string }[] = (Array.isArray(b.blocks) ? b.blocks : [])
-    .map((x: any) => ({ i: Number(x.i), t: S(x.t, 1500) })).filter((x: any) => Number.isFinite(x.i) && x.t).slice(0, 160);
+  const all: NB[] = (Array.isArray(b.blocks) ? b.blocks : [])
+    .map((x: any) => { const raw = S(x.t, 1500); return { i: Number(x.i), t: raw.replace(/^\(titre\)\s*/i, ""), k: kindOf(raw) }; })
+    .filter((x: NB) => Number.isFinite(x.i) && x.t).slice(0, 160);
   if (!all.length) throw new Error("notes_vides");
-  const ctx = all.map((x) => `[${x.i}] ${x.t}`).join("\n").slice(0, 14000);
-  const batches: { i: number; t: string }[][] = [];
-  let cur: { i: number; t: string }[] = [], n = 0;
-  for (const x of all) {
-    if (cur.length >= 12 || n + x.t.length > 3000) { batches.push(cur); cur = []; n = 0; }
+  const page = all.map((x) => `[${x.i}] (${x.k}) ${x.t}`).join("\n").slice(0, 14000);
+
+  // Lecture globale : thème + ajouts essentiels (si elle échoue, on continue sans).
+  let theme = "", idee = "";
+  const plan: Record<number, string[]> = {};
+  try {
+    const o = parseJson(await mistral(BRIEF_SYS, `${CTX(b)}${WIKI(b)}\nPAGE :\n${page}`, { json: true, max: 2500, temp: 0.2 }));
+    theme = S(o.theme, 160); idee = S(o.idee, 400);
+    (Array.isArray(o.ajouts) ? o.ajouts : []).slice(0, 8).forEach((a: any) => {
+      const i = Number(a?.apres), kk = all.find((x) => x.i === i)?.k;
+      if (Number.isFinite(i) && kk && kk !== "TITRE" && S(a.idee, 300)) (plan[i] ||= []).push(S(a.idee, 300) + (S(a.raison, 200) ? ` (${S(a.raison, 200)})` : ""));
+    });
+  } catch { /* sans lecture globale */ }
+
+  const todo = all.filter((x) => x.k === "COUPEE" || x.k === "SANS_POINT" || x.k === "TROU" || plan[x.i]);
+  if (!todo.length) return [];
+  const batches: NB[][] = [];
+  let cur: NB[] = [], n = 0;
+  for (const x of todo) {
+    if (cur.length >= 10 || n + x.t.length > 3000) { batches.push(cur); cur = []; n = 0; }
     cur.push(x); n += x.t.length;
   }
   if (cur.length) batches.push(cur);
+  const kinds = new Map(all.map((x) => [x.i, x] as const));
+  const norm = (v: string) => v.replace(/\s+/g, "");
+
   const outs = await Promise.all(batches.map(async (bt) => {
+    const list = bt.map((x) => `[${x.i}] (${x.k}) ${x.t}` + (plan[x.i] ? `\n   AJOUT PRÉVU après ce bloc : ${plan[x.i].join(" | ")}` : "")).join("\n");
     const raw = await mistral(NOTES_SYS,
-      `${CTX(b)}${WIKI(b)}\nCONTEXTE (toute la page) :\n${ctx}\n\nBLOCS À TRAITER :\n${bt.map((x) => `[${x.i}] ${x.t}`).join("\n")}`,
-      { json: true, max: 7000, temp: 0.2 });
+      `${CTX(b)}${WIKI(b)}${theme || idee ? `\nCOMPRÉHENSION D'ENSEMBLE : ${theme} — ${idee}\n` : ""}\nPAGE ENTIÈRE (pour le contexte) :\n${page}\n\nBLOCS À TRAITER :\n${list}`,
+      { json: true, max: 7000, temp: 0.25 });
     let arr: any[] = [];
     try { const o = parseJson(raw); arr = Array.isArray(o.blocks) ? o.blocks : []; } catch { arr = []; }
     if (!arr.length) arr = salvageBlocks(raw);
-    if (!arr.length) throw new Error(`json_invalide|${lastProv}|${raw.slice(0, 90).replace(/\s+/g, " ")}`);
-    return arr.map((x: any) => ({ i: Number(x.i), t: String(x.t ?? "") }))
-      .filter((x: any) => Number.isFinite(x.i) && x.t.includes("⟦") && x.t.includes("⟧"));
+    if (!arr.length) { if (/"blocks"\s*:\s*\[\s*\]/.test(raw)) return []; throw new Error(`json_invalide|${lastProv}|${raw.slice(0, 90).replace(/\s+/g, " ")}`); }
+    const res: { i: number; t: string; after: string[] }[] = [];
+    for (const x of arr) {
+      const i = Number(x?.i), nb = kinds.get(i);
+      if (!nb || !bt.some((y) => y.i === i)) continue;
+      // Garde-fou 1 : on ne complète une phrase que si elle est vraiment coupée / à trou, et l'original doit rester intact.
+      let t = "";
+      const tt = String(x.t ?? "");
+      if ((nb.k === "COUPEE" || nb.k === "SANS_POINT" || nb.k === "TROU") && tt.includes("⟦") && tt.includes("⟧")) {
+        const stripped = tt.replace(/⟦[\s\S]*?⟧/g, "");
+        const addLen = (tt.match(/⟦[\s\S]*?⟧/g) || []).join("").length;
+        if (norm(stripped) === norm(nb.t) && addLen <= 700) t = tt;
+      }
+      // Garde-fou 2 : paragraphes d'enrichissement seulement là où la lecture globale en a prévu.
+      const after = plan[i] && Array.isArray(x.after)
+        ? x.after.map((v: unknown) => S(v, 800)).filter((v: string) => v.length > 25).slice(0, 2) : [];
+      if (t || after.length) res.push({ i, t, after });
+    }
+    return res;
   }).map((p) => p.catch((e) => e)));
-  const good = outs.filter((x) => Array.isArray(x)) as { i: number; t: string }[][];
+  const good = outs.filter((x) => Array.isArray(x)) as { i: number; t: string; after: string[] }[][];
   if (!good.length) throw (outs[0] instanceof Error ? outs[0] : new Error("json_invalide"));
   return good.flat();
 }
