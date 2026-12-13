@@ -11,6 +11,7 @@
   st.textContent =
     '.cn47a{background:#d1fae5;border-radius:4px;padding:0 2px;-webkit-box-decoration-break:clone;box-decoration-break:clone}' +
     '#ed.cn47-orig .cn47a{display:none}' +
+    '.cn47p{display:block;border-radius:8px;padding:4px 8px;margin:4px 0}' +
     '#cn47bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px;margin:6px 0;border-radius:16px;background:#ecfdf5;border:1px solid #10b981;color:#065f46;flex:none;font-size:14px}' +
     '#cn47bar b{flex:1;min-width:130px}' +
     '#cn47bar button{padding:8px 12px;border-radius:12px;border:1px solid #10b981;background:#fff;color:#065f46;font-weight:600}' +
@@ -82,6 +83,14 @@
     return c.textContent.replace(/ /g, ' ');
   }
 
+  function fullyBold(b) {      // tout le texte du bloc est en gras : c'est un titre
+    var c = b.cloneNode(true);
+    Array.prototype.forEach.call(c.querySelectorAll('.cn47a,[data-cn42]'), function (n) { n.remove(); });
+    if (!c.textContent.trim() || !c.querySelector('b,strong')) return false;
+    Array.prototype.forEach.call(c.querySelectorAll('b,strong'), function (n) { n.remove(); });
+    return !c.textContent.replace(/[\s ]/g, '');
+  }
+
   function collect(ed) {
     var list = [];
     Array.prototype.forEach.call(ed.querySelectorAll(BLK), function (b) {
@@ -89,7 +98,7 @@
       var s = b.closest(SKIP); if (s && s !== ed) return;
       var t = ownText(b).replace(/\s+/g, ' ').trim();
       if (t.length < 2) return;
-      var h = /^H[1-6]$/.test(b.tagName) ? '(titre) ' : '';
+      var h = (/^H[1-6]$/.test(b.tagName) || fullyBold(b)) ? '(titre) ' : '';
       list.push({ el: b, i: list.length + 1, t: t, send: h + t });
     });
     return list;
@@ -148,6 +157,16 @@
     s.className = 'cn47a'; s.setAttribute('data-cn47', '1'); s.setAttribute('data-full', text);
     s.style.cssText = 'background:#d1fae5;border-radius:4px;padding:0 2px';
     return s;
+  }
+
+  function addPara(b, after, text) {      // nouveau paragraphe d'enrichissement, juste après le bloc (ou après le précédent ajout)
+    var tag = b.el.tagName === 'LI' ? 'li' : 'div';
+    var d = document.createElement(tag);
+    d.className = 'cn47a cn47p'; d.setAttribute('data-cn47', '1'); d.setAttribute('data-full', text);
+    d.style.cssText = 'background:#d1fae5;border-radius:8px;padding:4px 8px;margin:4px 0';
+    var ref = after || b.el;
+    ref.parentNode.insertBefore(d, ref.nextSibling);
+    return d;
   }
 
   // Insère un span juste après le k-ième caractère non blanc du bloc (k = 0 : au début).
@@ -261,7 +280,12 @@
     (j.blocks || []).forEach(function (r) {
       var b = by[r.i]; if (!b || !b.el.isConnected) return;
       b.t = b.send.replace(/^\(titre\) /, ''); var t = String(r.t || '').replace(/^\(titre\) /, '');
-      spans = spans.concat(applyBlock(b, t));
+      if (t.indexOf('⟦') >= 0) spans = spans.concat(applyBlock(b, t));
+      var last = null;
+      (Array.isArray(r.after) ? r.after : []).forEach(function (pt) {
+        pt = String(pt || '').replace(/\s+/g, ' ').trim(); if (!pt) return;
+        last = addPara(b, last, pt); spans.push(last);
+      });
     });
     if (!spans.length) { say('Vos notes sont déjà complètes : rien à ajouter'); ensureBar(); return; }
     spans.sort(function (a, b) { return (a.compareDocumentPosition(b) & 4) ? -1 : 1; });
@@ -290,7 +314,10 @@
     mk('✓ Garder', function () {
       var ed = edEl(); if (!ed) return;
       ed.classList.remove('cn47-orig'); ed.contentEditable = 'true';
-      Array.prototype.slice.call(ed.querySelectorAll('.cn47a')).forEach(function (s) { s.replaceWith(document.createTextNode(s.textContent)); });
+      Array.prototype.slice.call(ed.querySelectorAll('.cn47a')).forEach(function (s) {
+        if (s.classList.contains('cn47p')) { ['class', 'style', 'data-cn47', 'data-full'].forEach(function (a) { s.removeAttribute(a); }); }
+        else s.replaceWith(document.createTextNode(s.textContent));
+      });
       ed.normalize(); saveNow(); b.remove(); say('Ajouts conservés dans vos notes');
     });
     var del = mk('↩ Retirer', function () {
