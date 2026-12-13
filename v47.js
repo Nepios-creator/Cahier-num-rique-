@@ -133,6 +133,10 @@
     if (e === 'no_key') return 'L’IA n’est pas encore activée côté serveur.';
     if (e === 'notes_vides') return 'Écrivez d’abord quelques notes dans la page.';
     if (e === 'reseau') return 'Connexion impossible avec le serveur. Vérifiez votre internet. (' + ((j && j.detail) || 'réseau') + ')';
+    var adm48 = false; try { adm48 = !!(typeof D !== 'undefined' && D && D.adm); } catch (x) {}
+    if (e === 'hors_rdc' && window.cn48Block) { try { window.cn48Block('hard'); } catch (x) {} return 'Cette application fonctionne uniquement en République démocratique du Congo.'; }
+    if (e === 'profil_requis' && window.cn48Profil) { try { window.cn48Profil(true); } catch (x) {} return 'Indiquez d’abord votre faculté et votre niveau.'; }
+    if (!adm48) return 'Le service est très sollicité en ce moment. Patientez quelques minutes puis réessayez : vos notes sont intactes.';
     return 'IA indisponible pour le moment. Code : ' + e + ((j && j.detail) ? ' — ' + j.detail : '');
   }
   // Fonction absente du serveur (404), ou injoignable depuis le navigateur (une fonction non déployée n'envoie pas d'en-têtes CORS)
