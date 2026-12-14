@@ -1,14 +1,36 @@
-// Edge Function « cn-cartes » : questions de révision « type examen » générées à partir des notes de l'étudiant (abonnés).
+// Edge Function « cn-cartes » : questions de révision « type examen » à partir des notes de l'étudiant (abonnés).
 // POST { notebook_id, cours?, lang?, count?: 4..10, passages: [{id,label,text}] } -> { cards: [{ q, a, src }], restant, max }
-// Les réponses ne viennent que des passages envoyés. Plafond : 10 générations par jour (compteur « cartes »). Administrateurs : illimité.
-import { admin, cors, getUser, hasPremium, isValidated, json, mistral } from "./cn-common.ts";
+import { createClient } from "jsr:@supabase/supabase-js@2";
+import { gemini } from "./cn-gemini.ts";
+
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-device-id, *",
+  "Access-Control-Allow-Methods": "POST, GET, OPTIONS",
+  "Access-Control-Max-Age": "86400",
+};
+const json = (b: unknown, status = 200) =>
+  new Response(JSON.stringify(b), { status, headers: { ...cors, "Content-Type": "application/json" } });
+const admin = () =>
+  createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+async function getUser(req: Request) {
+  const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+  if (!token) return null;
+  const { data, error } = await admin().auth.getUser(token);
+  return error || !data.user ? null : data.user;
+}
+async function isValidated(uid: string): Promise<boolean> {
+  const { data } = await admin().from("cn_profils").select("statut").eq("user_id", uid).maybeSingle();
+  return data?.statut === "valide";
+}
+async function hasPremium(uid: string): Promise<boolean> {
+  const { data } = await admin().rpc("cn_has_premium_access", { uid });
+  return data === true;
+}
 
 const MAX_PAR_JOUR = 10;
 const LANGS: Record<string, string> = { fr: "français", ln: "lingala", sw: "swahili", en: "anglais" };
-const parse = (raw: string) => {
-  const t = raw.replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "").trim();
-  try { return JSON.parse(t); } catch { const a = t.indexOf("{"), z = t.lastIndexOf("}"); return JSON.parse(t.slice(a, z + 1)); }
-};
+const parse = (raw: string) => JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1));
 const S = (v: unknown, n: number) => String(v ?? "").trim().slice(0, n);
 
 const SYS = (lang: string, n: number, cours: string) => `Tu es un enseignant d'université (système LMD, RDC) qui prépare des cartes de révision pour un étudiant${cours ? ` du cours « ${cours} »` : ""}, à partir de SES NOTES uniquement.
@@ -39,7 +61,7 @@ Deno.serve(async (req) => {
     const lang = LANGS[b.lang] ? String(b.lang) : "fr";
     const n = Math.min(10, Math.max(4, Number(b.count) || 8));
     const passages = (Array.isArray(b.passages) ? b.passages : []).slice(0, 30)
-      .map((p: any) => ({ id: S(p.id, 12), label: S(p.label, 140), text: S(p.text, 1100) })).filter((p) => p.id && p.text);
+      .map((p: any) => ({ id: S(p.id, 12), label: S(p.label, 140), text: S(p.text, 1100) })).filter((p: any) => p.id && p.text);
     if (!passages.length) return json({ error: "cahier_vide" }, 400);
 
     const db = admin();
@@ -51,11 +73,12 @@ Deno.serve(async (req) => {
       if (used === -1) return json({ error: "limite_atteinte", max: MAX_PAR_JOUR }, 429);
     }
     try {
-      const raw = await mistral(SYS(lang, n, S(b.cours, 120)),
-        `NOTES DE L'ÉTUDIANT :\n${passages.map((p) => `[${p.id}] ${p.label}\n${p.text}`).join("\n\n")}`,
-        { json: true, max: 3000 });
-      const o = parse(raw);
-      const ids = new Set(passages.map((p) => p.id));
+      const o = parse(await gemini({
+        uid: user.id, system: SYS(lang, n, S(b.cours, 120)),
+        parts: [{ text: `NOTES DE L'ÉTUDIANT :\n${passages.map((p: any) => `[${p.id}] ${p.label}\n${p.text}`).join("\n\n")}` }],
+        json: true, max: 3000, temp: 0.2,
+      }));
+      const ids = new Set(passages.map((p: any) => p.id));
       const seen = new Set<string>();
       const cards = (Array.isArray(o.cards) ? o.cards : []).map((c: any) => ({ q: S(c.q, 320), a: S(c.a, 800), src: ids.has(S(c.src, 12)) ? S(c.src, 12) : passages[0].id }))
         .filter((c: any) => c.q.length >= 15 && c.a.length >= 8 && !/selon (le|ce) (texte|passage)|dans cette phrase|_{3,}/i.test(c.q))
