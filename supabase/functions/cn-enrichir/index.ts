@@ -1,10 +1,9 @@
-// Edge Function « cn-enrichir » : « Compléter mes notes » (en place, dans le contexte) et « Leçon complète » (couvre tous les points).
-// Fichier autonome (aucun import local) : il peut être collé tel quel dans l'éditeur du tableau de bord Supabase.
-// POST { mode: "notes"|"lecon", cours?, chap?, sujet?, wiki?, blocks: [{i, t}] }   (jeton de l'utilisateur dans Authorization)
-//  - notes → { blocks: [{ i, t, after }], restant }   t = texte du bloc ; le texte ajouté est entouré de ⟦ et ⟧, l'original reste intact ; after = paragraphes d'enrichissement à insérer après le bloc.
+// Edge Function « cn-enrichir » : « Compléter mes notes » et « Leçon complète ».
+// POST { mode: "notes"|"lecon", cours?, chap?, sujet?, wiki?, blocks: [{i, t}] }
+//  - notes → { blocks: [{ i, t, after }], restant }   le texte ajouté est entouré de ⟦ et ⟧, l'original reste intact.
 //  - lecon → { html, points, restant }
-// Les clés Mistral sont dans les secrets (MISTRAL_API_KEY, _2 … _10). Jamais dans l'application.
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { gemini } from "./cn-gemini.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -23,75 +22,10 @@ async function getUser(req: Request) {
   return error || !data.user ? null : data.user;
 }
 
-/* ---------- IA : Mistral (rotation de clés), puis secours Groq -> Google -> Cloudflare (mêmes secrets que « cn-ia ») ---------- */
-const env = (n: string) => (Deno.env.get(n) || "").trim();
-function keyList(prefix: string, extra: string[] = []): string[] {
-  const out: string[] = [];
-  const add = (v: string) => { const k = v.trim(); if (k && !out.includes(k)) out.push(k); };
-  add(env(prefix));
-  for (let i = 2; i <= 10; i++) add(env(`${prefix}_${i}`));
-  extra.forEach((n) => env(n).split(",").forEach(add));
-  return out;
-}
-const cool = new Map<string, number>();
-let lastProv = "", lastRaw = "";
 type Opt = { json?: boolean; max?: number; temp?: number };
+const aiFor = (uid: string) => (system: string, user: string, o: Opt = {}) =>
+  gemini({ uid, system, parts: [{ text: user }], json: o.json, max: o.max, temp: o.temp });
 
-async function post(url: string, headers: Record<string, string>, body: unknown): Promise<Response> {
-  return await fetch(url, { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(58000) });
-}
-async function mistral(system: string, user: string, o: Opt = {}): Promise<string> {
-  const sys = o.json ? system + "\nRéponds uniquement par un objet JSON valide, sans texte autour." : system;
-  const temperature = o.temp ?? 0.3, max = o.max ?? 6000;
-  const oai = (url: string, model: string, json: boolean) => async (key: string) => {
-    const body: Record<string, unknown> = { model, temperature, max_tokens: max, messages: [{ role: "system", content: sys }, { role: "user", content: user }] };
-    if (json) body.response_format = { type: "json_object" };
-    const r = await post(url, { Authorization: `Bearer ${key}` }, body);
-    if (!r.ok) throw Object.assign(new Error(`http_${r.status}`), { status: r.status });
-    const j = await r.json(); const c = j.choices?.[0]?.message?.content;
-    return Array.isArray(c) ? c.map((x: any) => (typeof x === "string" ? x : String(x?.text ?? ""))).join("") : String(c ?? "");
-  };
-  const google = (model: string) => async (key: string) => {
-    const r = await post(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`, {}, {
-      systemInstruction: { parts: [{ text: sys }] }, contents: [{ role: "user", parts: [{ text: user }] }],
-      generationConfig: { temperature, maxOutputTokens: max, ...(o.json ? { responseMimeType: "application/json" } : {}) },
-    });
-    if (!r.ok) throw Object.assign(new Error(`http_${r.status}`), { status: r.status });
-    const j = await r.json();
-    return (j.candidates?.[0]?.content?.parts || []).map((p: any) => String(p?.text ?? "")).join("");
-  };
-  const cf = (acc: string, model: string) => async (key: string) => {
-    const r = await post(`https://api.cloudflare.com/client/v4/accounts/${acc}/ai/run/${model}`, { Authorization: `Bearer ${key}` },
-      { messages: [{ role: "system", content: sys }, { role: "user", content: user }], max_tokens: Math.min(max, 4000), temperature });
-    if (!r.ok) throw Object.assign(new Error(`http_${r.status}`), { status: r.status });
-    const j = await r.json();
-    const rr = j.result?.response;
-    return typeof rr === "string" ? rr : rr == null ? "" : JSON.stringify(rr);
-  };
-  const tries: { id: string; run: () => Promise<string> }[] = [];
-  const mm = env("MISTRAL_MODEL") || "mistral-small-latest";
-  keyList("MISTRAL_API_KEY", ["MISTRAL_API_KEYS"]).forEach((k) => tries.push({ id: "m:" + k, run: () => oai("https://api.mistral.ai/v1/chat/completions", mm, !!o.json)(k) }));
-  keyList("GROQ_API_KEY").forEach((k) => tries.push({ id: "g:" + k, run: () => oai("https://api.groq.com/openai/v1/chat/completions", env("GROQ_MODEL") || "llama-3.3-70b-versatile", !!o.json)(k) }));
-  keyList("GOOGLE_API_KEY").forEach((k) => tries.push({ id: "o:" + k, run: () => google(env("GOOGLE_MODEL") || "gemini-2.5-flash")(k) }));
-  const acc = env("CLOUDFLARE_ACCOUNT_ID");
-  if (acc) keyList("CLOUDFLARE_API_TOKEN").forEach((k) => tries.push({ id: "c:" + k, run: () => cf(acc, env("CLOUDFLARE_MODEL") || "@cf/meta/llama-3.3-70b-instruct-fp8-fast")(k) }));
-  if (!tries.length) throw new Error("no_key");
-  const now = Date.now();
-  const ordered = [...tries.filter((t) => (cool.get(t.id) || 0) <= now), ...tries.filter((t) => (cool.get(t.id) || 0) > now)];
-  let last = "ia_indisponible";
-  for (const t of ordered) {
-    try {
-      const txt = await t.run();
-      if (txt && txt.trim()) { lastProv = { m: "mistral", g: "groq", o: "google", c: "cloudflare" }[t.id[0] as "m"] || "?"; lastRaw = txt.slice(0, 90).replace(/\s+/g, " "); return txt; }
-      last = "reponse_vide";
-    } catch (e) {
-      const st = (e as { status?: number }).status;
-      last = `${t.id[0] === "m" ? "mistral" : t.id[0] === "g" ? "groq" : t.id[0] === "o" ? "google" : "cloudflare"}_${st ?? "reseau"}`;
-      cool.set(t.id, Date.now() + (st === 429 ? 60_000 : st === 402 || st === 401 || st === 403 ? 600_000 : 15_000));
-    }
-  }
-  throw new Error(last);
-}
 function parseJson(t: string) {
   const s = t.replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "").trim();
   const fixCtl = (x: string) => x.replace(/"((?:[^"\\]|\\.)*)"/gs, (_m, g) => '"' + g.replace(/\n/g, "\\n").replace(/\r/g, "").replace(/\t/g, "\\t") + '"');
@@ -101,9 +35,8 @@ function parseJson(t: string) {
     try { return JSON.parse(c); } catch { /* suite */ }
     try { return JSON.parse(fixCtl(c)); } catch { /* suite */ }
   }
-  throw new Error(`json_invalide|${lastProv}|${lastRaw}`);
+  throw new Error("json_invalide");
 }
-// Récupère les blocs {"i":N,"t":"..."} même si le JSON est tronqué ou mal formé.
 function salvageBlocks(raw: string): { i: number; t: string }[] {
   const out: { i: number; t: string }[] = [];
   const re = /"i"\s*:\s*"?(\d+)"?\s*,\s*"t"\s*:\s*"((?:[^"\\]|\\.)*)"/gs;
@@ -125,7 +58,7 @@ async function profil(uid: string) {
 }
 async function quota(uid: string, delta: number): Promise<number> {
   const { data, error } = await admin().rpc("cn_carnet_quota", { p_user: uid, p_key: "enrichir", p_delta: delta, p_max: MAX_PAR_JOUR });
-  if (error) return 999; // compteur indisponible : on ne bloque pas l'étudiant
+  if (error) return 999;
   return typeof data === "number" ? data : 999;
 }
 
@@ -135,8 +68,6 @@ const CTX = (b: any) =>
 const WIKI = (b: any) => (S(b.wiki, 4500) ? `\nEXTRAITS DE RÉFÉRENCE (Wikipédia, pour vérifier les faits) :\n${S(b.wiki, 4500)}\n` : "");
 
 /* ================= COMPLÉTER LES NOTES ================= */
-// 1) diagnostic de chaque bloc (code, pas IA) ; 2) lecture globale de la page : thème + seuls ajouts essentiels ;
-// 3) rédaction ciblée par lots ; 4) garde-fous : le texte d'origine ne peut jamais être modifié.
 const FUNC = /^(de|du|des|d|la|le|les|l|un|une|et|ou|que|qu|qui|quoi|dont|à|au|aux|en|dans|par|pour|sur|sous|avec|sans|est|sont|a|ont|se|ne|ce|cette|ces|son|sa|ses|leur|leurs|comme|mais|donc|car|si|lorsque|quand|ainsi|alors|selon|entre|vers|chez|plus|très|tout|tous|toute|toutes|être|avoir|peut|doit|doivent|peuvent)$/i;
 function kindOf(raw: string): string {
   const titre = /^\(titre\)\s*/i.test(raw);
@@ -151,7 +82,6 @@ function kindOf(raw: string): string {
   return "COMPLET";
 }
 
-// Reconstruit t à partir de l'original : tolère un marqueur « ... » retiré ou déplacé par l'IA ; renvoie null si l'original est altéré.
 function realign(orig: string, t: string): string | null {
   const parts = t.split(/(⟦[\s\S]*?⟧)/);
   const isE = (c: string) => c === "." || c === "…";
@@ -163,15 +93,15 @@ function realign(orig: string, t: string): string | null {
       const txt = part.slice(1, -1).trim();
       if (!txt) continue;
       let j = i; while (j < orig.length && /\s/.test(orig[j])) j++;
-      if (j < orig.length && isE(orig[j])) { while (j < orig.length && isE(orig[j])) j++; i = j; lastEnd = j; prevE = true; }   // ajout placé juste après le marqueur
+      if (j < orig.length && isE(orig[j])) { while (j < orig.length && isE(orig[j])) j++; i = j; lastEnd = j; prevE = true; }
       ins.push({ at: lastEnd, txt });
       continue;
     }
     for (const c of part) {
       if (/\s/.test(c)) continue;
       while (i < orig.length && /\s/.test(orig[i])) i++;
-      if (isE(c) && prevE && orig[i] !== c) continue;               // marqueur déjà passé
-      if (i < orig.length && isE(orig[i]) && !isE(c)) { while (i < orig.length && (isE(orig[i]) || /\s/.test(orig[i]))) i++; }   // marqueur retiré par l'IA
+      if (isE(c) && prevE && orig[i] !== c) continue;
+      if (i < orig.length && isE(orig[i]) && !isE(c)) { while (i < orig.length && (isE(orig[i]) || /\s/.test(orig[i]))) i++; }
       if (orig[i] !== c) return null;
       i++; lastEnd = i; prevE = isE(c);
     }
@@ -182,7 +112,6 @@ function realign(orig: string, t: string): string | null {
   return out + orig.slice(pos);
 }
 
-// Repère chaque marqueur « ... » / « … » / « ??? » d'un bloc, avec le texte juste avant et juste après.
 type Gap = { end: number; before: string; after: string };
 function gapsOf(t: string): Gap[] {
   const out: Gap[] = [], re = /\.{3,}|…|\?\?\?/g;
@@ -221,18 +150,17 @@ Réponds par UN objet JSON : {"gaps":["texte du premier trou listé","texte du d
 
 type NB = { i: number; t: string; k: string };
 type Ajout = { mode: "phrase" | "paragraphe"; idee: string };
-async function notes(b: any) {
+async function notes(b: any, ai: ReturnType<typeof aiFor>) {
   const all: NB[] = (Array.isArray(b.blocks) ? b.blocks : [])
     .map((x: any) => { const raw = S(x.t, 1500); return { i: Number(x.i), t: raw.replace(/^\(titre\)\s*/i, ""), k: kindOf(raw) }; })
     .filter((x: NB) => Number.isFinite(x.i) && x.t).slice(0, 160);
   if (!all.length) throw new Error("notes_vides");
   const page = all.map((x) => `[${x.i}] (${x.k}) ${x.t}`).join("\n").slice(0, 14000);
 
-  // Lecture globale : thème + ajouts essentiels (si elle échoue, on continue sans).
   let theme = "", idee = "";
   const plan: Record<number, Ajout[]> = {};
   try {
-    const o = parseJson(await mistral(BRIEF_SYS, `${CTX(b)}${WIKI(b)}\nPAGE :\n${page}`, { json: true, max: 3000, temp: 0.25 }));
+    const o = parseJson(await ai(BRIEF_SYS, `${CTX(b)}${WIKI(b)}\nPAGE :\n${page}`, { json: true, max: 3000, temp: 0.25 }));
     theme = S(o.theme, 160); idee = S(o.idee, 400);
     (Array.isArray(o.ajouts) ? o.ajouts : []).slice(0, 14).forEach((a: any) => {
       const i = Number(a?.apres), kk = all.find((x) => x.i === i)?.k;
@@ -257,28 +185,26 @@ async function notes(b: any) {
   const outs = await Promise.all(batches.map(async (bt) => {
     const list = bt.map((x) => `[${x.i}] (${x.k}) ${x.t}` + (x.k === "TROU" ? "\n   TROUS À COMBLER (un texte par trou, dans l'ordre) :" + gapsOf(x.t).map((q, k) => `\n   (${k + 1}) après « ${q.before ? "…" + q.before : "(début du bloc)"} » — avant « ${q.after ? q.after + "…" : "(fin du bloc)"} »`).join("") : "") +
       (plan[x.i] ? "\n" + plan[x.i].map((a) => `   AJOUT PRÉVU (mode ${a.mode}) : ${a.idee}`).join("\n") : "")).join("\n");
-    const raw = await mistral(NOTES_SYS,
+    const raw = await ai(NOTES_SYS,
       `${CTX(b)}${WIKI(b)}${theme || idee ? `\nCOMPRÉHENSION D'ENSEMBLE : ${theme} — ${idee}\n` : ""}\nPAGE ENTIÈRE (pour le contexte) :\n${page}\n\nBLOCS À TRAITER :\n${list}`,
       { json: true, max: 7000, temp: 0.35 });
     let arr: any[] = [];
     try { const o = parseJson(raw); arr = Array.isArray(o.blocks) ? o.blocks : []; } catch { arr = []; }
     if (!arr.length) arr = salvageBlocks(raw);
-    if (!arr.length) { if (/"blocks"\s*:\s*\[\s*\]/.test(raw)) return []; throw new Error(`json_invalide|${lastProv}|${raw.slice(0, 90).replace(/\s+/g, " ")}`); }
+    if (!arr.length) { if (/"blocks"\s*:\s*\[\s*\]/.test(raw)) return []; throw new Error("json_invalide"); }
     const res: { i: number; t: string; after: string[] }[] = [];
     const pend: { i: number; nb: NB; fills: string[]; after: string[] }[] = [];
     for (const x of arr) {
       const i = Number(x?.i), nb = kinds.get(i);
       if (!nb || !bt.some((y) => y.i === i)) continue;
-      // Paragraphes d'enrichissement seulement là où la lecture globale en a prévu.
       const after = wants(i, "paragraphe") && Array.isArray(x.after)
         ? x.after.map((v: unknown) => S(v, 2000)).filter((v: string) => v.length > 25).slice(0, 2) : [];
-      if (nb.k === "TROU") {      // trous comblés exactement à la place des marqueurs, tous
+      if (nb.k === "TROU") {
         const g = gapsOf(nb.t);
         const raw0: unknown[] = Array.isArray(x.gaps) ? x.gaps : x.gaps && typeof x.gaps === "object" ? Object.values(x.gaps) : [];
         pend.push({ i, nb, fills: g.map((_, k) => S(String(raw0[k] ?? "").replace(/[⟦⟧]/g, ""), 1000)), after });
         continue;
       }
-      // Garde-fou : phrase complétée seulement si elle est coupée ou prévue au plan, et l'original doit rester intact.
       let t = "";
       const tt = String(x.t ?? "");
       const okKind = nb.k === "COUPEE" || nb.k === "SANS_POINT" || wants(i, "phrase");
@@ -292,9 +218,9 @@ async function notes(b: any) {
     await Promise.all(pend.map(async (p) => {
       const g = gapsOf(p.nb.t);
       const miss = p.fills.map((f, k) => (f.length < 3 ? k : -1)).filter((k) => k >= 0);
-      if (miss.length) {      // reprise ciblée : aucun trou ne reste vide
+      if (miss.length) {
         try {
-          const o = parseJson(await mistral(GAP_SYS,
+          const o = parseJson(await ai(GAP_SYS,
             `${CTX(b)}${theme || idee ? `\nCOMPRÉHENSION D'ENSEMBLE : ${theme} — ${idee}\n` : ""}\nPAGE ENTIÈRE (pour le contexte) :\n${page}\n\nBLOC [${p.i}] : ${p.nb.t}\n\nTROUS À COMBLER (un texte par trou, dans l'ordre) :` +
             miss.map((k) => `\n(${k + 1}) après « ${g[k].before ? "…" + g[k].before : "(début du bloc)"} » — avant « ${g[k].after ? g[k].after + "…" : "(fin du bloc)"} »`).join(""),
             { json: true, max: 2500, temp: 0.35 }));
@@ -344,12 +270,12 @@ const cleanHtml = (h: string) => {
     });
 };
 
-async function lecon(b: any) {
+async function lecon(b: any, ai: ReturnType<typeof aiFor>) {
   const all: { i: number; t: string }[] = (Array.isArray(b.blocks) ? b.blocks : [])
     .map((x: any) => ({ i: Number(x.i), t: S(x.t, 2500) })).filter((x: any) => Number.isFinite(x.i) && x.t).slice(0, 220);
   if (!all.length) throw new Error("notes_vides");
   const src = all.map((x) => `[${x.i}] ${x.t}`).join("\n").slice(0, 30000);
-  const plan = parseJson(await mistral(PLAN_SYS, `${CTX(b)}\n\nNOTES :\n${src}`, { json: true, max: 7000, temp: 0.1 }));
+  const plan = parseJson(await ai(PLAN_SYS, `${CTX(b)}\n\nNOTES :\n${src}`, { json: true, max: 7000, temp: 0.1 }));
   const pts: { id: number; titre: string; notes: string; partie: string; lien: string }[] = (Array.isArray(plan.points) ? plan.points : [])
     .map((p: any, k: number) => ({ id: k + 1, titre: S(p.titre, 160), notes: S(p.notes, 2500), partie: S(p.partie, 120), lien: S(p.lien, 400) })).filter((p: any) => p.titre).slice(0, 40);
   if (!pts.length) throw new Error("plan_vide");
@@ -361,7 +287,7 @@ async function lecon(b: any) {
   const groups: typeof pts[] = [];
   for (let k = 0; k < pts.length; k += 3) groups.push(pts.slice(k, k + 3));
   const write = async (g: typeof pts) => {
-    const raw = await mistral(SEC_SYS,
+    const raw = await ai(SEC_SYS,
       `${CTX(b)}${WIKI(b)}${fil ? `\nFIL CONDUCTEUR DE LA LEÇON : ${fil}\n` : ""}\nPLAN GÉNÉRAL DE LA LEÇON (pour situer les points) :\n${outline}\n\nPOINTS À RÉDIGER :\n` +
       g.map((p) => `--- Point ${p.id} : ${p.titre}\nPartie : ${p.partie || "—"}\nPlace dans la leçon : ${p.lien || "—"}\nPoint précédent : ${pts[p.id - 2]?.titre || "(aucun : c'est le premier point)"}\nPoint suivant : ${pts[p.id]?.titre || "(aucun : c'est le dernier point)"}\nNotes de l'étudiant : ${p.notes}`).join("\n\n"),
       { max: 7000, temp: 0.4 });
@@ -372,18 +298,17 @@ async function lecon(b: any) {
   await Promise.all(Array.from({ length: Math.min(5, groups.length) }, async () => {
     while (idx < groups.length) { const k = idx++; secs[k] = await write(groups[k]); }
   }));
-  // Contrôle de couverture : tout point absent est rédigé à part.
   for (let k = 0; k < groups.length; k++) {
     const miss = groups[k].filter((p) => !new RegExp(`data-p="${p.id}"`).test(secs[k]));
     if (miss.length) secs[k] += await write(miss);
   }
   let intro = "", conclusion = "";
   try {
-    const o = parseJson(await mistral(INTRO_SYS, `${CTX(b)}\nTitre : ${S(plan.titre, 160)}${fil ? `\nFil conducteur : ${fil}` : ""}\nPLAN :\n${outline}`, { json: true, max: 1800, temp: 0.4 }));
+    const o = parseJson(await ai(INTRO_SYS, `${CTX(b)}\nTitre : ${S(plan.titre, 160)}${fil ? `\nFil conducteur : ${fil}` : ""}\nPLAN :\n${outline}`, { json: true, max: 1800, temp: 0.4 }));
     intro = cleanHtml(String(o.intro || "")); conclusion = cleanHtml(String(o.conclusion || ""));
   } catch { /* la leçon reste complète sans intro/conclusion */ }
   let body = secs.join("\n");
-  if (parts.length > 1) {      // titres de parties : le mini-syllabus se lit comme un tout structuré
+  if (parts.length > 1) {
     const seen = new Set<string>();
     for (const p of pts) {
       if (!p.partie || seen.has(p.partie)) continue;
@@ -414,7 +339,8 @@ Deno.serve(async (req) => {
       if (restant === -1) return json({ error: "limite", restant: 0, max: MAX_PAR_JOUR }, 429);
       reserved = 1;
     }
-    const out = mode === "lecon" ? await lecon(b) : { blocks: await notes(b) };
+    const ai = aiFor(uid);
+    const out = mode === "lecon" ? await lecon(b, ai) : { blocks: await notes(b, ai) };
     return json({ ...out, restant: p.admin ? null : restant, max: MAX_PAR_JOUR });
   } catch (e) {
     if (reserved) { try { await quota(uid, -1); } catch { /* ignore */ } }
