@@ -1,8 +1,7 @@
-// Edge Function « cn-etude » : révision, génération d'examen, correction. Fichier autonome (collable dans l'éditeur Supabase).
+// Edge Function « cn-etude » : révision, génération d'examen, correction.
 // POST { action: "revision"|"exam"|"grade", ... } avec le jeton de l'utilisateur.
-// Le contenu du cahier (notes, transcriptions, documents, légendes de dessins) est envoyé par l'application,
-// car audios, transcriptions et documents sont stockés sur l'appareil (pas dans la base).
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { gemini } from "./cn-gemini.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -21,78 +20,9 @@ async function getUser(req: Request) {
   return error || !data.user ? null : data.user;
 }
 
-/* ---------- IA : Mistral (rotation de clés), puis secours Groq -> Google -> Cloudflare (mêmes secrets que « cn-ia ») ---------- */
-const env = (n: string) => (Deno.env.get(n) || "").trim();
-function keyList(prefix: string, extra: string[] = []): string[] {
-  const out: string[] = [];
-  const add = (v: string) => { const k = v.trim(); if (k && !out.includes(k)) out.push(k); };
-  add(env(prefix));
-  for (let i = 2; i <= 10; i++) add(env(`${prefix}_${i}`));
-  extra.forEach((n) => env(n).split(",").forEach(add));
-  return out;
-}
-const cool = new Map<string, number>();
-let lastProv = "", lastRaw = "";
-type Opt = { json?: boolean; max?: number; temp?: number };
+type Opt = { json?: boolean; max?: number };
+type AI = (system: string, user: string, o?: Opt) => Promise<string>;
 
-async function post(url: string, headers: Record<string, string>, body: unknown): Promise<Response> {
-  return await fetch(url, { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(58000) });
-}
-async function mistral(system: string, user: string, o: Opt = {}): Promise<string> {
-  const sys = o.json ? system + "\nRéponds uniquement par un objet JSON valide, sans texte autour." : system;
-  const temperature = o.temp ?? 0.3, max = o.max ?? 6000;
-  const oai = (url: string, model: string, json: boolean) => async (key: string) => {
-    const body: Record<string, unknown> = { model, temperature, max_tokens: max, messages: [{ role: "system", content: sys }, { role: "user", content: user }] };
-    if (json) body.response_format = { type: "json_object" };
-    const r = await post(url, { Authorization: `Bearer ${key}` }, body);
-    if (!r.ok) throw Object.assign(new Error(`http_${r.status}`), { status: r.status });
-    const j = await r.json(); const c = j.choices?.[0]?.message?.content;
-    return Array.isArray(c) ? c.map((x: any) => (typeof x === "string" ? x : String(x?.text ?? ""))).join("") : String(c ?? "");
-  };
-  const google = (model: string) => async (key: string) => {
-    const r = await post(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`, {}, {
-      systemInstruction: { parts: [{ text: sys }] }, contents: [{ role: "user", parts: [{ text: user }] }],
-      generationConfig: { temperature, maxOutputTokens: max, thinkingConfig: { thinkingBudget: 0 }, ...(o.json ? { responseMimeType: "application/json" } : {}) },
-    });
-    if (!r.ok) throw Object.assign(new Error(`http_${r.status}`), { status: r.status });
-    const j = await r.json();
-    return (j.candidates?.[0]?.content?.parts || []).map((p: any) => String(p?.text ?? "")).join("");
-  };
-  const cf = (acc: string, model: string) => async (key: string) => {
-    const r = await post(`https://api.cloudflare.com/client/v4/accounts/${acc}/ai/run/${model}`, { Authorization: `Bearer ${key}` },
-      { messages: [{ role: "system", content: sys }, { role: "user", content: user }], max_tokens: Math.min(max, 4000), temperature });
-    if (!r.ok) throw Object.assign(new Error(`http_${r.status}`), { status: r.status });
-    const j = await r.json();
-    const rr = j.result?.response;
-    return typeof rr === "string" ? rr : rr == null ? "" : JSON.stringify(rr);
-  };
-  const tries: { id: string; run: () => Promise<string> }[] = [];
-  const mm = env("MISTRAL_MODEL") || "mistral-small-latest";
-  keyList("MISTRAL_API_KEY", ["MISTRAL_API_KEYS"]).forEach((k) => tries.push({ id: "m:" + k, run: () => oai("https://api.mistral.ai/v1/chat/completions", mm, !!o.json)(k) }));
-  const size = sys.length + user.length;      // les petits fournisseurs refusent (413) les très longs textes : on ne les sollicite pas pour rien
-  if (size < 24000) keyList("GROQ_API_KEY").forEach((k) => tries.push({ id: "g:" + k, run: () => oai("https://api.groq.com/openai/v1/chat/completions", env("GROQ_MODEL") || "llama-3.3-70b-versatile", !!o.json)(k) }));
-  const gm = [env("GOOGLE_MODEL") || "gemini-2.5-flash", "gemini-2.5-flash-lite"].filter((x, i, arr) => arr.indexOf(x) === i);
-  keyList("GOOGLE_API_KEY").forEach((k) => gm.forEach((m, n) => tries.push({ id: "o" + n + ":" + k, run: () => google(m)(k) })));
-  const acc = env("CLOUDFLARE_ACCOUNT_ID");
-  if (acc && size < 45000) keyList("CLOUDFLARE_API_TOKEN").forEach((k) => tries.push({ id: "c:" + k, run: () => cf(acc, env("CLOUDFLARE_MODEL") || "@cf/meta/llama-3.3-70b-instruct-fp8-fast")(k) }));
-  if (!tries.length) throw new Error("no_key");
-  const now = Date.now();
-  const ordered = [...tries.filter((t) => (cool.get(t.id) || 0) <= now), ...tries.filter((t) => (cool.get(t.id) || 0) > now)];
-  const errs: string[] = [];
-  const nameOf = (id: string) => (id[0] === "m" ? "mistral" : id[0] === "g" ? "groq" : id[0] === "o" ? "google" : "cloudflare");
-  for (const t of ordered) {
-    try {
-      const txt = await t.run();
-      if (txt && txt.trim()) { lastProv = nameOf(t.id); lastRaw = txt.slice(0, 90).replace(/\s+/g, " "); return txt; }
-      errs.push(nameOf(t.id) + "_vide");
-    } catch (e) {
-      const st = (e as { status?: number }).status;
-      errs.push(`${nameOf(t.id)}_${st ?? "reseau"}`);
-      cool.set(t.id, Date.now() + (st === 429 ? 60_000 : st === 402 || st === 401 || st === 403 ? 600_000 : 15_000));
-    }
-  }
-  throw new Error([...new Set(errs)].join(",") || "ia_indisponible");
-}
 function parseJson(t: string) {
   const s = t.replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "").trim();
   const fixCtl = (x: string) => x.replace(/"((?:[^"\\]|\\.)*)"/gs, (_m, g) => '"' + g.replace(/\n/g, "\\n").replace(/\r/g, "").replace(/\t/g, "\\t") + '"');
@@ -102,13 +32,11 @@ function parseJson(t: string) {
     try { return JSON.parse(c); } catch { /* suite */ }
     try { return JSON.parse(fixCtl(c)); } catch { /* suite */ }
   }
-  throw new Error(`json_invalide|${lastProv}|${lastRaw}`);
+  throw new Error("json_invalide");
 }
 
-// STRICT = false : correctif IA seul (secours des fournisseurs, messages calmes). Passer à true quand le SQL « profil + quota commun » est exécuté
-// et que la nouvelle version de l'application est en ligne : active alors la règle RDC, la faculté/niveau obligatoires et le plafond de 10 par jour.
 const STRICT = false;
-const MAX_PAR_JOUR = 10;   // plafond commun à toutes les fonctions IA (compté en base, reset à 5h30 heure de Kinshasa)
+const MAX_PAR_JOUR = 10;
 
 async function profil(uid: string) {
   const db = admin();
@@ -129,8 +57,7 @@ const ctxEtu = (p: { faculte: string; niveau: string }) =>
   p.faculte || p.niveau
     ? `CONTEXTE DE L'ÉTUDIANT : République démocratique du Congo (système LMD)${p.faculte ? `, faculté : ${p.faculte}` : ""}${p.niveau ? `, niveau : ${p.niveau}` : ""}. Adapte la profondeur, le vocabulaire et les exemples à cette faculté et à ce niveau, sans rien inventer qui ne soit dans le cahier.\n\n`
     : "";
-// Erreurs du fournisseur d'IA : l'étudiant reçoit un message calme (le détail technique n'est visible que par l'administrateur, côté application).
-const isIaErr = (m: string) => /^(mistral|groq|google|cloudflare)_|ia_indisponible|reponse_vide|json_invalide/.test(m);
+const isIaErr = (m: string) => /^google_|ia_indisponible|reponse_vide|json_invalide/.test(m);
 const failJson = (e: unknown) => {
   const m = String((e as Error)?.message || e);
   if (m === "no_key") return json({ error: "no_key" }, 503);
@@ -160,13 +87,11 @@ Mélange tous les types. Le total des points doit faire exactement 20.`;
 
 const clip = (s: unknown) => String(s ?? "").slice(0, MAX);
 
-// Une réponse unique de 16 à 20 questions est coupée par la limite de longueur : l'examen blanc est donc généré
-// en deux parties parallèles (A : questions courtes, B : questions longues), puis fusionné.
-async function genPart(want: string, content: string, prefix: string, max: number) {
+async function genPart(ai: AI, want: string, content: string, prefix: string, max: number) {
   let last: unknown;
   for (let t = 0; t < 2; t++) {
     try {
-      const o = parseJson(await mistral(EXAM_SYS,
+      const o = parseJson(await ai(EXAM_SYS,
         `${want}\nIdentifiants des questions : ${prefix}1, ${prefix}2, …\n\nCONTENU DU CAHIER :\n${content}`, { json: true, max }));
       const map: Record<string, string> = {};
       const questions = (o.questions || []).map((q: any, n: number) => { const id = prefix + (n + 1); map[String(q.id ?? "")] = id; return { ...q, id }; });
@@ -184,6 +109,7 @@ Deno.serve(async (req) => {
     const user = await getUser(req);
     if (!user) return json({ error: "non_connecte" }, 401);
     uid = user.id;
+    const ai: AI = (system, usr, o = {}) => gemini({ uid: user.id, system, parts: [{ text: usr }], json: o.json, max: o.max });
     const pr = await profil(uid);
     if (!pr.admin && !pr.valide) return json({ error: "non_valide" }, 403);
     if (STRICT && !pr.admin && !pr.rdc) return json({ error: "hors_rdc" }, 403);
@@ -197,7 +123,6 @@ Deno.serve(async (req) => {
     const db = admin();
     const nb = String(b.notebook_id || "");
     const content = ctxEtu(pr) + clip(b.content);
-    // La correction ("grade") n'a besoin ni du cahier ni de son texte : tout est relu depuis l'examen enregistré.
     if (b.action !== "grade") {
       if (!nb) return json({ error: "cahier_manquant" }, 400);
       if (clip(b.content).trim().length < 50) return json({ error: "cahier_vide" }, 400);
@@ -205,7 +130,7 @@ Deno.serve(async (req) => {
 
     if (b.action === "revision") {
       const mode = b.mode === "approfondie" ? "approfondie" : "general";
-      const text = await mistral(REV[mode], `CONTENU DU CAHIER :\n${content}`, { max: 7000 });
+      const text = await ai(REV[mode], `CONTENU DU CAHIER :\n${content}`, { max: 7000 });
       const { data, error } = await db.from("cn_revisions")
         .insert({ user_id: user.id, notebook_id: nb, mode, content: text }).select("id,created_at").single();
       if (error) throw error;
@@ -219,10 +144,10 @@ Deno.serve(async (req) => {
         : "EXAMEN SIMULÉ d'environ 1 heure : 10 à 14 questions.";
       const parts = blanc
         ? await Promise.all([
-          genPart("PARTIE A d'un EXAMEN BLANC de 2 heures : exactement 10 questions courtes (4 QCM, 3 vrai_faux, 3 definition), 1 point chacune. Réponses modèles et explications concises.", content, "a", 6000),
-          genPart("PARTIE B d'un EXAMEN BLANC de 2 heures : exactement 7 questions longues (1 dissertation de 6 points, 2 cas_pratique de 4 points, 2 raisonnement de 3 points, 2 ouverte de 3 points). Réponses modèles concises (10 lignes maximum ; dissertation : plan détaillé).", content, "b", 7000),
+          genPart(ai, "PARTIE A d'un EXAMEN BLANC de 2 heures : exactement 10 questions courtes (4 QCM, 3 vrai_faux, 3 definition), 1 point chacune. Réponses modèles et explications concises.", content, "a", 6000),
+          genPart(ai, "PARTIE B d'un EXAMEN BLANC de 2 heures : exactement 7 questions longues (1 dissertation de 6 points, 2 cas_pratique de 4 points, 2 raisonnement de 3 points, 2 ouverte de 3 points). Réponses modèles concises (10 lignes maximum ; dissertation : plan détaillé).", content, "b", 7000),
         ])
-        : [await genPart(want, content, "q", 8000)];
+        : [await genPart(ai, want, content, "q", 8000)];
       const out = {
         title: parts[0].title || parts[1]?.title || "Examen",
         questions: parts.flatMap((p: any) => p.questions),
@@ -235,7 +160,6 @@ Deno.serve(async (req) => {
       if (qs.length < 3) throw new Error("examen_invalide");
       const sum = qs.reduce((s: number, q: any) => s + q.points, 0);
       qs.forEach((q: any) => (q.points = Math.round((q.points * 20 / sum) * 100) / 100));
-      // Normalise le corrigé des questions fermées (index pour QCM, booléen pour vrai/faux) pour une correction fiable.
       const keyList: any[] = (out.answer_key || []).map((k: any) => {
         const q = qs.find((z: any) => z.id === String(k.id));
         if (q?.type === "qcm") {
@@ -252,13 +176,12 @@ Deno.serve(async (req) => {
       if (error) throw error;
       const { error: e2 } = await db.from("cn_exam_keys").insert({ exam_id: ex.id, answer_key: keyList });
       if (e2) { await db.from("cn_exams").delete().eq("id", ex.id); throw e2; }
-      return json({ exam: ex, questions: qs });   // JAMAIS le corrigé
+      return json({ exam: ex, questions: qs });
     }
 
     if (b.action === "grade") {
       const { data: ex } = await db.from("cn_exams").select("*").eq("id", b.exam_id).eq("user_id", user.id).single();
       if (!ex) return json({ error: "examen_introuvable" }, 404);
-      // Une seule remise par examen : sinon on pourrait lire le corrigé puis repasser le même examen.
       const { data: done } = await db.from("cn_exam_attempts").select("id").eq("exam_id", ex.id).limit(1);
       if (done && done.length) return json({ error: "deja_corrige" }, 409);
       const { data: kr } = await db.from("cn_exam_keys").select("answer_key").eq("exam_id", ex.id).single();
@@ -286,17 +209,17 @@ Deno.serve(async (req) => {
 Tu corriges des copies avec bienveillance mais sans complaisance. Réponds par UN objet JSON :
 {"grades":[{"id":string,"obtained":number (0..points),"comment":string}],"errors":[string],"misunderstood_notions":[string],"recommendations":[string],"summary":string,"comparison":string}
 "grades" ne couvre que les questions ouvertes fournies. "errors" : les erreurs précises de l'élève (toutes questions). "comparison" : évolution par rapport aux tentatives précédentes.`;
-      const qcmErr = per.filter((p) => p.type !== undefined && (p.type === "qcm" || p.type === "vrai_faux") && !p.correct)
+      const qcmErr = per.filter((p) => (p.type === "qcm" || p.type === "vrai_faux") && !p.correct)
         .map((p) => ({ id: p.id, notion: p.notion, explanation: p.explanation }));
       const usr = `QUESTIONS OUVERTES À NOTER :\n${JSON.stringify(open)}\n\nQCM/VRAI-FAUX RATÉS :\n${JSON.stringify(qcmErr)}\n\nTENTATIVES PRÉCÉDENTES (récentes d'abord) :\n${JSON.stringify((prev || []).map((p: any) => ({ date: p.submitted_at, score: p.score, notions: p.report?.misunderstood_notions })))}`;
       if (open.length || qcmErr.length) {
-        let ai: any = null, lastErr: unknown;
-        for (let t = 0; t < 2 && !ai; t++) {   // 2 essais si la réponse JSON est coupée/invalide
-          try { ai = parseJson(await mistral(sys, usr, { json: true, max: 6000 })); }
+        let out: any = null, lastErr: unknown;
+        for (let t = 0; t < 2 && !out; t++) {
+          try { out = parseJson(await ai(sys, usr, { json: true, max: 6000 })); }
           catch (e) { lastErr = e; if (!String((e as any)?.message).startsWith("json_invalide")) throw e; }
         }
-        if (!ai) throw lastErr;
-        extra = { ...extra, ...ai };
+        if (!out) throw lastErr;
+        extra = { ...extra, ...out };
       }
       for (const g of extra.grades || []) {
         const row = per.find((p) => p.id === String(g.id));
