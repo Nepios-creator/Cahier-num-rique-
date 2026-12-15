@@ -35,7 +35,7 @@ function parseJson(t: string) {
   throw new Error("json_invalide");
 }
 
-const STRICT = false;
+const STRICT = true;
 const MAX_PAR_JOUR = 10;
 
 async function profil(uid: string) {
