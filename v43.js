@@ -82,7 +82,7 @@ return j};
 var m0=window.menu;
 if(typeof m0==='function')window.menu=function(){
 var r=m0.apply(this,arguments);
-try{var f=document.querySelector('.f');if(f&&D.s&&!f.querySelector('[data-cn43]')){var b=document.createElement('button');b.setAttribute('data-cn43','1');b.textContent='🌍 Mon pays d’étude';b.onclick=function(){show(false,getLocal())};f.insertBefore(b,f.querySelector('hr')||null)}}catch(e){}
+try{var f=document.querySelector('.f');if(false&&f&&D.s&&!f.querySelector('[data-cn43]')){var b=document.createElement('button');b.setAttribute('data-cn43','1');b.textContent='🌍 Mon pays d’étude';b.onclick=function(){show(false,getLocal())};f.insertBefore(b,f.querySelector('hr')||null)}}catch(e){}
 return r};
 window.cn43Pays=function(){return getLocal()};
 })();
