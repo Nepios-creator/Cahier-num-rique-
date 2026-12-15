@@ -28,7 +28,7 @@ async function hasPremium(uid: string): Promise<boolean> {
   return data === true;
 }
 
-const MAX_PAR_JOUR = 20;
+const MAX_PAR_JOUR = 10;
 const LANGS: Record<string, string> = { fr: "français", ln: "lingala", sw: "swahili", en: "anglais" };
 const parse = (raw: string) => JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1));
 const S = (v: unknown, n: number) => String(v ?? "").trim().slice(0, n);
