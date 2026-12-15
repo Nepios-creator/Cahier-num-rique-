@@ -19,7 +19,7 @@ async function getUser(req: Request) {
   const { data, error } = await admin().auth.getUser(token);
   return error || !data.user ? null : data.user;
 }
-const STRICT = false;
+const STRICT = true;
 const MAX_PAR_JOUR = 10;
 
 async function profil(uid: string) {
