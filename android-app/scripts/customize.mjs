@@ -109,6 +109,48 @@ public class RecordingPlugin extends Plugin {
 }
 `);
 
+fs.writeFileSync(path.join(dir, 'PrintPlugin.java'), `package ${pkg};
+
+import android.content.Context;
+import android.print.PrintAttributes;
+import android.print.PrintManager;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+
+@CapacitorPlugin(name = "Print")
+public class PrintPlugin extends Plugin {
+  @PluginMethod
+  public void html(final PluginCall call) {
+    final String html = call.getString("html", "");
+    final String title = call.getString("title", "Cahier numerique");
+    getActivity().runOnUiThread(new Runnable() {
+      public void run() {
+        try {
+          final WebView w = new WebView(getActivity());
+          final boolean[] done = new boolean[] { false };
+          w.setWebViewClient(new WebViewClient() {
+            public void onPageFinished(WebView v, String url) {
+              if (done[0]) return;
+              done[0] = true;
+              PrintManager pm = (PrintManager) getActivity().getSystemService(Context.PRINT_SERVICE);
+              pm.print(title, v.createPrintDocumentAdapter(title), new PrintAttributes.Builder().build());
+              call.resolve();
+            }
+          });
+          w.loadDataWithBaseURL("https://localhost/", html, "text/html", "UTF-8", null);
+        } catch (Exception e) {
+          call.reject("print_failed");
+        }
+      }
+    });
+  }
+}
+`);
+
 fs.writeFileSync(path.join(dir, 'RecordingService.java'), `package ${pkg};
 
 import android.app.Notification;
