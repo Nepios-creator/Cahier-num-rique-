@@ -254,7 +254,8 @@ function inject() {
     var v = $q('#v13b');
     if (v && !v.querySelector('.cn48p') && v.querySelector('.v13q')) { var b3 = pbtn('🖨 Imprimer', function () { printNode('#v13b', 'Examen simulé / révision'); }); v.insertBefore(b3, v.firstChild); }
     var l = $q('#cn47l');
-    if (l && !l.querySelector('.cn48p')) { var b4 = pbtn('🖨 Imprimer la leçon', function () { printNode('#cn47l', 'Leçon complète'); }); l.insertBefore(b4, l.firstChild); }
+    var lh = l && l.querySelector('.drh'), lc = l && l.querySelector('.lc');
+    if (lh && lc && !lh.querySelector('.cn48p')) { var b4 = pbtn('🖨', function () { printNode('#cn47l .lc', 'Leçon complète'); }); lh.insertBefore(b4, lh.querySelector('#cn47x')); }
   } catch (e) {}
 }
 var injT = null;
