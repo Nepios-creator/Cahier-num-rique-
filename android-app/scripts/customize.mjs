@@ -41,6 +41,7 @@ public class MainActivity extends BridgeActivity {
   public void onCreate(Bundle savedInstanceState) {
     registerPlugin(RecordingPlugin.class);
     registerPlugin(AlarmsPlugin.class);
+    registerPlugin(PrintPlugin.class);
     super.onCreate(savedInstanceState);
     getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
     WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
