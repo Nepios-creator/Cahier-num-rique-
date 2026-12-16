@@ -144,6 +144,7 @@
         '<div class="k"><span>Avec copie de sécurité interne</span><b>' + (MIR === false ? 'indisponible' : copies + ' / ' + (list.length - miss)) + '</b></div>' +
         '<div class="k"><span>Stockage protégé</span><b>' + (PERSIST === null ? '…' : PERSIST ? 'oui' : 'non') + '</b></div>' +
         '<div class="k"><span>Espace libre</span><b>' + free + '</b></div>' +
+        '<p>Version : ' + ver + '</p>' +
         '<p>Vos audios restent sur ce téléphone : rien n’est envoyé sur internet. Pour les mettre à l’abri (changement de téléphone, désinstallation), enregistrez-les vous-même en fichiers avec ⬇.</p>';
       list.forEach(function (it) {
         var x = it.x, ok = !!have[x.id];
