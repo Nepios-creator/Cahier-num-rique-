@@ -152,6 +152,41 @@ public class PrintPlugin extends Plugin {
 }
 `);
 
+fs.writeFileSync(path.join(dir, 'ThemePlugin.java'), `package ${pkg};
+
+import android.graphics.Color;
+import android.view.Window;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+
+@CapacitorPlugin(name = "Theme")
+public class ThemePlugin extends Plugin {
+  @PluginMethod
+  public void set(final PluginCall call) {
+    final String bg = call.getString("bg", "#0B1020");
+    final boolean light = Boolean.TRUE.equals(call.getBoolean("light", false));
+    getActivity().runOnUiThread(new Runnable() {
+      public void run() {
+        try {
+          Window w = getActivity().getWindow();
+          w.getDecorView().setBackgroundColor(Color.parseColor(bg));
+          WindowInsetsControllerCompat c = WindowCompat.getInsetsController(w, w.getDecorView());
+          c.setAppearanceLightStatusBars(light);
+          c.setAppearanceLightNavigationBars(light);
+          call.resolve();
+        } catch (Exception e) {
+          call.reject("theme_failed");
+        }
+      }
+    });
+  }
+}
+`);
+
 fs.writeFileSync(path.join(dir, 'TtsPlugin.java'), `package ${pkg};
 
 import android.speech.tts.TextToSpeech;
