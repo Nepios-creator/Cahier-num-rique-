@@ -151,6 +151,104 @@ public class PrintPlugin extends Plugin {
 }
 `);
 
+fs.writeFileSync(path.join(dir, 'TtsPlugin.java'), `package ${pkg};
+
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import java.util.Locale;
+
+@CapacitorPlugin(name = "Tts")
+public class TtsPlugin extends Plugin {
+  private TextToSpeech tts;
+  private volatile boolean ready = false;
+  private volatile boolean failed = false;
+  private Runnable pending = null;
+  private PluginCall pendingCall = null;
+
+  @Override
+  public void load() { init(); }
+
+  private void emit(String ev, String id) {
+    JSObject o = new JSObject();
+    o.put("id", id);
+    notifyListeners(ev, o);
+  }
+
+  private void init() {
+    tts = new TextToSpeech(getContext(), new TextToSpeech.OnInitListener() {
+      public void onInit(int status) {
+        if (status == TextToSpeech.SUCCESS) {
+          ready = true;
+          failed = false;
+          tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+            public void onStart(String id) { emit("ttsStart", id); }
+            public void onDone(String id) { emit("ttsEnd", id); }
+            public void onError(String id) { emit("ttsError", id); }
+            public void onError(String id, int code) { emit("ttsError", id); }
+          });
+          Runnable r = pending;
+          pending = null;
+          pendingCall = null;
+          if (r != null) r.run();
+        } else {
+          failed = true;
+          if (pendingCall != null) { pendingCall.reject("no_tts"); pendingCall = null; pending = null; }
+        }
+      }
+    });
+  }
+
+  @PluginMethod
+  public void speak(final PluginCall call) {
+    final String text = call.getString("text", "");
+    final String lang = call.getString("lang", "fr-FR");
+    final Double rate = call.getDouble("rate", 1.0);
+    final Double pitch = call.getDouble("pitch", 1.0);
+    final String id = call.getString("id", "u");
+    Runnable r = new Runnable() {
+      public void run() {
+        try {
+          Locale l = Locale.forLanguageTag(lang);
+          int res = tts.setLanguage(l);
+          if (res < 0 && lang.length() > 2) res = tts.setLanguage(new Locale(lang.substring(0, 2)));
+          tts.setSpeechRate(rate.floatValue());
+          tts.setPitch(pitch.floatValue());
+          int max = TextToSpeech.getMaxSpeechInputLength();
+          String t = text.length() > max - 1 ? text.substring(0, max - 1) : text;
+          int sr = tts.speak(t, TextToSpeech.QUEUE_FLUSH, null, id);
+          if (sr == TextToSpeech.ERROR) { call.reject("speak_failed"); return; }
+          JSObject o = new JSObject();
+          o.put("langOk", res >= 0);
+          call.resolve(o);
+        } catch (Exception e) {
+          call.reject(String.valueOf(e.getMessage()));
+        }
+      }
+    };
+    if (ready) { r.run(); return; }
+    pending = r;
+    pendingCall = call;
+    if (failed) { failed = false; init(); }
+  }
+
+  @PluginMethod
+  public void stop(PluginCall call) {
+    try { if (tts != null) tts.stop(); } catch (Exception e) {}
+    call.resolve();
+  }
+
+  @Override
+  protected void handleOnDestroy() {
+    try { if (tts != null) tts.shutdown(); } catch (Exception e) {}
+  }
+}
+`);
+
 fs.writeFileSync(path.join(dir, 'RecordingService.java'), `package ${pkg};
 
 import android.app.Notification;
