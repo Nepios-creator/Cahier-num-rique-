@@ -573,6 +573,9 @@ let m = fs.readFileSync(manifestPath, 'utf8');
 for (const p of ['FOREGROUND_SERVICE', 'FOREGROUND_SERVICE_MICROPHONE', 'SCHEDULE_EXACT_ALARM', 'USE_EXACT_ALARM', 'REQUEST_IGNORE_BATTERY_OPTIMIZATIONS', 'RECEIVE_BOOT_COMPLETED', 'POST_NOTIFICATIONS', 'WAKE_LOCK']) {
   if (!m.includes('android.permission.' + p)) m = m.replace('</manifest>', `    <uses-permission android:name="android.permission.${p}" />\n</manifest>`);
 }
+if (!m.includes('android.intent.action.TTS_SERVICE')) {
+  m = m.replace('</manifest>', `    <queries>\n        <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>\n    </queries>\n</manifest>`);
+}
 if (!m.includes('.RecordingService')) {
   m = m.replace('</application>', `        <service android:name=".RecordingService" android:exported="false" android:foregroundServiceType="microphone" />\n    </application>`);
 }
