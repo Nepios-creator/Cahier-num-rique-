@@ -33,6 +33,6 @@
 /* Chargement de v47.js (Compléter en place / Leçon complète), après tous les autres scripts. */
 (function () {
   if (window.__cn47load) return; window.__cn47load = 1;
-  var go = function () { var s = document.createElement('script'); s.src = 'v47.js?v=2'; s.onload = function () { var e = document.createElement('script'); e.src = 'v48e.js?v=1'; e.onload = function () { var g = document.createElement('script'); g.src = 'v48.js?v=2'; document.body.appendChild(g); }; document.body.appendChild(e); }; document.body.appendChild(s); };
+  var go = function () { var s = document.createElement('script'); s.src = 'v47.js?v=2'; s.onload = function () { var e = document.createElement('script'); e.src = 'v48e.js?v=1'; e.onload = function () { var g = document.createElement('script'); g.src = 'v48.js?v=2'; g.onload = function () { var h = document.createElement('script'); h.src = 'v49.js?v=1'; document.body.appendChild(h); }; document.body.appendChild(g); }; document.body.appendChild(e); }; document.body.appendChild(s); };
   if (document.readyState === 'complete') go(); else window.addEventListener('load', go);
 })();
