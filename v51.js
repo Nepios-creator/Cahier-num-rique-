@@ -137,6 +137,7 @@
         var b = null; try { b = await fget(list[i].x.id); } catch (e) {}
         if (b && b.size) { have[list[i].x.id] = b.size; if (mir[list[i].x.id] === b.size) copies++; } else miss++;
       }
+      var ver = ''; try { var ai = await window.Capacitor.Plugins.App.getInfo(); ver = 'APK ' + ai.version + ' (build ' + ai.build + ')'; } catch (e) { ver = 'navigateur (PWA)'; }
       var free = QUOTA && QUOTA.quota ? Math.max(0, Math.round((QUOTA.quota - QUOTA.usage) / 1048576)) + ' Mo' : '—';
       var h = '<div class="bx"><h3>🛡 Mes audios</h3>' +
         '<div class="k"><span>Audios sur ce téléphone</span><b>' + (list.length - miss) + ' / ' + list.length + '</b></div>' +
