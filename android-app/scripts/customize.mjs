@@ -620,4 +620,5 @@ if (!m.includes('.AlarmReceiver')) {
   m = m.replace('</application>', `        <receiver android:name=".AlarmReceiver" android:exported="false" />\n        <receiver android:name=".BootReceiver" android:exported="true"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /></intent-filter></receiver>\n    </application>`);
 }
 fs.writeFileSync(manifestPath, m);
+await import('./customize2.mjs');
 console.log('customize: OK (' + pkg + ')');
