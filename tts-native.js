@@ -1,4 +1,7 @@
-/* Lecture audio native (APK) : remplace speechSynthesis du WebView (muet) par le moteur Android TextToSpeech. Sans effet dans le navigateur / PWA. */
+/* Lecture audio native (APK) : le moteur Android TextToSpeech remplace speechSynthesis du WebView.
+   La file d'attente et la voix sont gérées côté Android (service au premier plan) : la lecture continue écran éteint
+   ou application en arrière-plan, et utilise les voix « en ligne » de meilleure qualité quand la connexion existe.
+   Sans effet dans le navigateur / PWA. */
 (function () {
   'use strict';
   try {
@@ -24,84 +27,64 @@
     var LANGS = [['fr-FR', 'français'], ['fr-CD', 'français (RDC)'], ['en-US', 'English (US)'], ['en-GB', 'English (UK)'], ['es-ES', 'español'], ['pt-PT', 'português'], ['de-DE', 'Deutsch'], ['it-IT', 'italiano'], ['ar-SA', 'العربية'], ['nl-NL', 'Nederlands']];
     var VOICES = LANGS.map(function (l, i) { return { name: 'Voix du téléphone – ' + l[1], lang: l[0], default: i === 0, localService: true, voiceURI: 'native-' + l[0] }; });
 
-    var Q = [], cur = null, chunks = [], idx = 0, paused = false, uid = 0, curId = '', started = false;
-
-    function split(t) {
-      t = String(t || '').replace(/\s+/g, ' ').trim();
-      if (!t) return [];
-      var parts = t.match(/[^.!?;:\n]+[.!?;:]*\s*/g) || [t], out = [], b = '';
-      parts.forEach(function (p) {
-        if ((b + p).length > 280 && b) { out.push(b.trim()); b = ''; }
-        b += p;
-        while (b.length > 600) { out.push(b.slice(0, 600)); b = b.slice(600); }
-      });
-      if (b.trim()) out.push(b.trim());
-      return out;
-    }
+    var MAP = {}, uid = 0, noted = '';
+    function upd() { var n = 0, k; for (k in MAP) if (MAP.hasOwnProperty(k)) n++; S.speaking = n > 0; S.pending = n > 1; }
     function langOf(u) { return u.lang || (u.voice && u.voice.lang) || 'fr-FR'; }
-
-    function next() {
-      if (paused) return;
-      cur = Q.shift();
-      S.pending = Q.length > 0;
-      if (!cur) { S.speaking = false; return; }
-      chunks = split(cur.text); idx = 0; started = false; S.speaking = true;
-      run();
-    }
-    function finish(err) {
-      var u = cur; cur = null; curId = ''; chunks = [];
-      if (u) fire(u, err ? 'error' : 'end', err);
-      if (err) Q = [];
-      next();
-    }
-    function run() {
-      if (!cur) return;
-      if (idx >= chunks.length) return finish();
-      var p = P();
-      if (!p) return finish('synthesis-unavailable');
-      var id = 't' + (++uid); curId = id;
-      var u = cur;
-      var r = Math.max(0.3, Math.min(3, Number(u.rate) || 1)), pt = Math.max(0.3, Math.min(2, Number(u.pitch) || 1));
-      Promise.resolve(p.speak({ text: chunks[idx], lang: langOf(u), rate: r, pitch: pt, id: id })).catch(function () {
-        if (curId === id) finish('synthesis-failed');
-      });
+    function say(t) { try { if (typeof toast === 'function') toast(t); } catch (_) {} }
+    function note() {
+      try {
+        var p = P(); if (!p || !p.info) return;
+        Promise.resolve(p.info()).then(function (r) {
+          var v = r && r.voice || ''; var m = /en ligne/.test(v) ? 'on' : /hors ligne/.test(v) ? 'off' : '';
+          if (m && m !== noted) { noted = m; say(m === 'on' ? '🌐 Voix haute qualité (en ligne)' : '📴 Voix hors ligne'); }
+        }, function () {});
+      } catch (_) {}
     }
 
     function hook() {
       var p = P(); if (!p || !p.addListener || hook.done) return;
       hook.done = 1;
       p.addListener('ttsStart', function (e) {
-        if (!cur || !e || e.id !== curId || started) return;
-        started = true; fire(cur, 'start');
+        var u = e && MAP[e.id]; if (!u || u._s) return; u._s = 1; fire(u, 'start'); note();
       });
       p.addListener('ttsEnd', function (e) {
-        if (!cur || !e || e.id !== curId) return;
-        idx++; run();
+        var u = e && MAP[e.id]; if (!u) return; delete MAP[e.id]; upd(); fire(u, 'end');
       });
       p.addListener('ttsError', function (e) {
-        if (!cur || !e || e.id !== curId) return;
-        finish('synthesis-failed');
+        var u = e && MAP[e.id]; if (!u) return; delete MAP[e.id]; upd(); fire(u, 'error', 'synthesis-failed');
+      });
+      p.addListener('ttsStopped', function () {
+        MAP = {}; upd(); S.paused = false;
+        try { if (typeof window.stopL === 'function') window.stopL(); } catch (_) {}
       });
     }
 
     var S = {
       speaking: false, pending: false, paused: false, onvoiceschanged: null,
       getVoices: function () { return VOICES.slice(); },
-      speak: function (u) { hook(); if (!u) return; Q.push(u); S.pending = true; if (!cur && !paused) next(); },
+      speak: function (u) {
+        if (!u) return; hook();
+        var p = P();
+        var id = 'u' + (++uid); MAP[id] = u; upd();
+        if (!p) { delete MAP[id]; upd(); fire(u, 'error', 'synthesis-unavailable'); return; }
+        var r = Math.max(0.3, Math.min(3, Number(u.rate) || 1)), pt = Math.max(0.3, Math.min(2, Number(u.pitch) || 1));
+        Promise.resolve(p.speak({ id: id, text: u.text, lang: langOf(u), rate: r, pitch: pt, net: true })).catch(function () {
+          if (MAP[id]) { delete MAP[id]; upd(); fire(u, 'error', 'synthesis-failed'); }
+        });
+      },
       cancel: function () {
-        Q = []; cur = null; curId = ''; chunks = []; paused = false; S.paused = false; S.speaking = false; S.pending = false;
+        MAP = {}; S.paused = false; upd();
         try { var p = P(); if (p) p.stop(); } catch (_) {}
       },
       pause: function () {
-        if (!cur || paused) return;
-        paused = true; S.paused = true; curId = '';
-        try { var p = P(); if (p) p.stop(); } catch (_) {}
-        fire(cur, 'pause');
+        if (!S.speaking || S.paused) return;
+        S.paused = true;
+        try { var p = P(); if (p) p.pause(); } catch (_) {}
       },
       resume: function () {
-        if (!paused) return;
-        paused = false; S.paused = false;
-        if (cur) { fire(cur, 'resume'); run(); } else next();
+        if (!S.paused) return;
+        S.paused = false;
+        try { var p = P(); if (p) p.resume(); } catch (_) {}
       },
       addEventListener: function () {}, removeEventListener: function () {}
     };
