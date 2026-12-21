@@ -55,7 +55,16 @@ public class MainActivity extends BridgeActivity {
     ViewCompat.setOnApplyWindowInsetsListener(content, (v, insets) -> {
       Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
       Insets ime = insets.getInsets(WindowInsetsCompat.Type.ime());
-      v.setPadding(bars.left, bars.top, bars.right, ime.bottom > 0 ? ime.bottom : bars.bottom);
+      int bottom = bars.bottom;
+      if (ime.bottom > 0) {
+        int[] loc = new int[2];
+        v.getLocationOnScreen(loc);
+        android.util.DisplayMetrics dm = new android.util.DisplayMetrics();
+        getWindowManager().getDefaultDisplay().getRealMetrics(dm);
+        int overlap = (loc[1] + v.getHeight()) - (dm.heightPixels - ime.bottom);
+        bottom = overlap > 0 ? overlap : 0;
+      }
+      v.setPadding(bars.left, bars.top, bars.right, bottom);
       return WindowInsetsCompat.CONSUMED;
     });
     ViewCompat.requestApplyInsets(content);
