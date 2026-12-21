@@ -289,6 +289,30 @@
       (ALM ? '<p class="cc-mut" style="margin:10px 0 6px">Son des rappels : <b>' + snd + '</b></p><div class="cc-row"><button class="cc-b2" data-a="nasound">🎵 Choisir le son</button>' + (bat ? '' : '<button class="cc-b2" data-a="nabat">🔋 Autoriser en arrière-plan</button>') + '</div>' : '') + '</section>');
   }
 
+  /* ---------- Clavier : la ligne en cours de saisie reste visible au-dessus du clavier ---------- */
+  sec('clavier', function () {
+    var tk = 0;
+    function reveal() {
+      var e = document.getElementById('ed');
+      if (!e || !e.isContentEditable || document.activeElement !== e) return;
+      var s = window.getSelection();
+      if (!s || !s.rangeCount || !e.contains(s.anchorNode)) return;
+      var r = s.getRangeAt(0).cloneRange();
+      r.collapse(false);
+      var q = r.getClientRects();
+      var c = q.length ? q[q.length - 1] : r.getBoundingClientRect();
+      if (!c || (!c.height && !c.top)) return;
+      var vv = window.visualViewport;
+      var bas = Math.min(e.getBoundingClientRect().bottom, vv ? vv.offsetTop + vv.height : window.innerHeight) - 16;
+      if (c.bottom > bas) e.scrollTop += c.bottom - bas;
+    }
+    var voir = function () { clearTimeout(tk); tk = setTimeout(reveal, 60); setTimeout(reveal, 350); };
+    document.addEventListener('input', function (ev) { if (ev.target && ev.target.id === 'ed') voir(); }, true);
+    document.addEventListener('focusin', function (ev) { if (ev.target && ev.target.id === 'ed') voir(); });
+    window.addEventListener('resize', voir);
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', voir);
+  });
+
   /* ---------- Bouton Retour, reprise ---------- */
   sec('retour', function () {
     if (!APP) return;
