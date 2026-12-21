@@ -67,6 +67,9 @@ public class MainActivity extends BridgeActivity {
       v.setPadding(bars.left, bars.top, bars.right, bottom);
       return WindowInsetsCompat.CONSUMED;
     });
+    content.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+      if ((bottom - top) != (oldBottom - oldTop)) ViewCompat.requestApplyInsets(view);
+    });
     ViewCompat.requestApplyInsets(content);
   }
 
