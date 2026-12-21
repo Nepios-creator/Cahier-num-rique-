@@ -46,7 +46,7 @@ public class MainActivity extends BridgeActivity {
     registerPlugin(ThemePlugin.class);
     registerPlugin(NativeRecPlugin.class);
     super.onCreate(savedInstanceState);
-    getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
+    getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
     WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
     getWindow().getDecorView().setBackgroundColor(Color.parseColor("#0B1020"));
     WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView()).setAppearanceLightStatusBars(false);
