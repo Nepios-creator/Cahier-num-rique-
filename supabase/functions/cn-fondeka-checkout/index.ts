@@ -1,51 +1,43 @@
 // Edge Function « cn-fondeka-checkout » : lance un paiement mobile money Fondeka (franc congolais ou dollars).
-// Déploiement normal (JWT vérifié) :  supabase functions deploy cn-fondeka-checkout
+// Déployée avec verify_jwt=true.
 // Formules : m = mensuel (1 mois), t = trimestriel (3 mois), a = annuel (12 mois).
 // Secrets : FONDEKA_API_KEY, FONDEKA_BUSINESS_ID.
-// Prix (optionnels, valeurs par défaut ci-dessous) : FONDEKA_PRICE = mensuel en FC (4000), FONDEKA_PRICE_3M = trimestriel en FC (10000),
-//   FONDEKA_PRICE_12M_USD = annuel en dollars (14). FONDEKA_USD_RATE = taux manuel (FC pour 1 $) ; sinon taux du jour automatique.
-// Le montant est fixé ICI : le navigateur ne peut jamais le modifier. L'équivalent dans l'autre devise suit le taux du jour.
+// Tarifs : base en francs congolais, taux fixe 1 $ = 2250 FC pour le paiement en dollars.
+//   Nouveaux clients : 6000 FC / 15000 FC / 52000 FC (1 mois / 3 mois / 1 an).
+//   Clients ayant déjà payé avant le 1er décembre 2026 (table cn_tarif_ancien) : anciens prix (4000 FC / 10000 FC / 14 $ = 31500 FC)
+//   pour leurs 2 prochains paiements (réabonnements) ; dès le 3e, tarif normal.
+// Le montant est fixé ICI : le navigateur ne peut jamais le modifier.
 import { admin, cors, getUser, json } from "../_shared/cn-common.ts";
 
 const METHODS_CDF = new Set(["AIRTEL_MONEY_DRC_CDF", "MPESA_DRC_CDF", "ORANGE_MONEY_DRC_CDF"]);
 const METHODS_USD = new Set(["AIRTEL_MONEY_DRC", "MPESA_DRC", "ORANGE_MONEY_DRC"]);
-const PLANS: Record<string, { months: number; base: "CDF" | "USD" }> = {
-  m: { months: 1, base: "CDF" },
-  t: { months: 3, base: "CDF" },
-  a: { months: 12, base: "USD" },
+const PLANS: Record<string, { months: number }> = {
+  m: { months: 1 },
+  t: { months: 3 },
+  a: { months: 12 },
 };
-const num = (v: string | undefined, d: number) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : d; };
-function baseAmount(p: string): number {
-  if (p === "t") return num(Deno.env.get("FONDEKA_PRICE_3M"), 10000);
-  if (p === "a") return num(Deno.env.get("FONDEKA_PRICE_12M_USD"), 14);
-  return num(Deno.env.get("FONDEKA_PRICE"), 4000);
-}
-/** Montants d'une formule dans les deux devises (la devise de base est exacte, l'autre suit le taux). */
-function amounts(p: string, rate: number | null): { cdf: number | null; usd: number | null } {
-  const b = baseAmount(p);
-  if (PLANS[p].base === "CDF") return { cdf: b, usd: rate ? Math.ceil((b / rate) * 100) / 100 : null };
-  return { usd: b, cdf: rate ? Math.ceil((b * rate) / 100) * 100 : null };
+
+const RATE = 2250; // FC pour 1 $ (fixe)
+const PRIX_NOUVEAU: Record<string, number> = { m: 6000, t: 15000, a: 52000 };
+const PRIX_ANCIEN: Record<string, number> = { m: 4000, t: 10000, a: 14 * RATE };
+const ANCIEN_MAX = 2; // nombre de paiements à l'ancien prix
+
+function amounts(p: string, ancien: boolean): { cdf: number; usd: number } {
+  const cdf = (ancien ? PRIX_ANCIEN : PRIX_NOUVEAU)[p];
+  return { cdf, usd: Math.ceil((cdf / RATE) * 100) / 100 };
 }
 
-let cache: { rate: number; at: number } | null = null;
-const sane = (n: number) => Number.isFinite(n) && n > 500 && n < 20000;
-
-/** Francs congolais pour 1 dollar : taux manuel (secret) sinon taux du jour (mis en cache 1 h). */
-async function usdRate(): Promise<number | null> {
-  const manual = Number(Deno.env.get("FONDEKA_USD_RATE") || "0");
-  if (sane(manual)) return manual;
-  if (cache && Date.now() - cache.at < 3_600_000) return cache.rate;
-  try {
-    const ctl = new AbortController();
-    const t = setTimeout(() => ctl.abort(), 5000);
-    const r = await fetch("https://open.er-api.com/v6/latest/USD", { signal: ctl.signal });
-    clearTimeout(t);
-    const j = await r.json().catch(() => ({}));
-    const rate = Number(j?.rates?.CDF);
-    if (r.ok && sane(rate)) { cache = { rate, at: Date.now() }; return rate; }
-  } catch { /* on essaie le dernier taux connu */ }
-  if (cache && Date.now() - cache.at < 86_400_000) return cache.rate;
-  return null;
+/** Ancien client avec encore des paiements à l'ancien prix ? `restant` = nombre d'ancien prix qu'il lui reste. */
+async function estAncien(db: ReturnType<typeof admin>, userId: string): Promise<{ ancien: boolean; restant: number }> {
+  const { data } = await db.from("cn_tarif_ancien").select("user_id").eq("user_id", userId).maybeSingle();
+  if (!data) return { ancien: false, restant: 0 };
+  const recent = new Date(Date.now() - 15 * 60_000).toISOString();
+  const { count: done } = await db.from("cn_fondeka_payments").select("id", { count: "exact", head: true })
+    .eq("user_id", userId).eq("tarif", "ancien").eq("status", "completed");
+  const { count: wait } = await db.from("cn_fondeka_payments").select("id", { count: "exact", head: true })
+    .eq("user_id", userId).eq("tarif", "ancien").eq("status", "pending").gte("created_at", recent);
+  const restant = Math.max(0, ANCIEN_MAX - (done ?? 0) - (wait ?? 0));
+  return { ancien: restant > 0, restant };
 }
 
 Deno.serve(async (req) => {
@@ -55,23 +47,27 @@ Deno.serve(async (req) => {
     if (!user) return json({ error: "non_connecte" }, 401);
 
     const b = await req.json().catch(() => ({}));
+    const db = admin();
+    const { ancien, restant } = await estAncien(db, user.id);
 
     // Simple affichage des prix (aucun paiement) : { quote: true }
     if (b.quote === true) {
-      const rate = await usdRate();
       const plans: Record<string, unknown> = {};
-      for (const k of Object.keys(PLANS)) plans[k] = { months: PLANS[k].months, ...amounts(k, rate) };
-      return json({ rate, plans });
+      for (const k of Object.keys(PLANS)) plans[k] = { months: PLANS[k].months, ...amounts(k, ancien) };
+      return json({ rate: RATE, plans, ancien, ancien_restant: restant });
     }
 
     const key = Deno.env.get("FONDEKA_API_KEY"), biz = Deno.env.get("FONDEKA_BUSINESS_ID");
-    if (!key || !biz || !/^[1-9][0-9]*$/.test(biz)) return json({ error: "fondeka_non_configure" }, 503);
+    const manque: string[] = [];
+    if (!key) manque.push("FONDEKA_API_KEY absent");
+    if (!biz) manque.push("FONDEKA_BUSINESS_ID absent");
+    else if (!/^[1-9][0-9]*$/.test(biz)) manque.push("FONDEKA_BUSINESS_ID invalide (chiffres uniquement attendus)");
+    if (manque.length) { console.error("fondeka_non_configure :", manque.join(" ; ")); return json({ error: "fondeka_non_configure" }, 503); }
 
     const phone = String(b.phone || "").replace(/[\s-]/g, "");   // format international : +243...
     const method = String(b.method || "");                       // nom exact du catalogue Fondeka
     const planKey = String(b.plan || "m");
     const code = String(b.ref_code || "").trim().toUpperCase();   // code ambassadeur, facultatif
-    const espace = String(b.espace || "") === "carnet" ? "carnet" : "cahier";   // espace payé : Cahier (étudiants) ou Carnet (bureau)
     if (!/^\+[1-9][0-9]{7,14}$/.test(phone)) return json({ error: "telephone_invalide" }, 400);
     if (!METHODS_CDF.has(method) && !METHODS_USD.has(method)) return json({ error: "moyen_invalide" }, 400);
     if (!PLANS[planKey]) return json({ error: "formule_invalide" }, 400);
@@ -79,13 +75,10 @@ Deno.serve(async (req) => {
 
     // Devise et montant déduits du moyen et de la formule, jamais envoyés par le navigateur.
     const cur = METHODS_USD.has(method) ? "USD" : "CDF";
-    const rate = PLANS[planKey].base === cur ? null : await usdRate();
-    if (PLANS[planKey].base !== cur && !rate) return json({ error: "taux_indisponible" }, 503);
-    const am = amounts(planKey, rate);
+    const am = amounts(planKey, ancien);
     const price = cur === "USD" ? am.usd : am.cdf;
     if (!price) return json({ error: "erreur", detail: "montant" }, 500);
 
-    const db = admin();
     const since = new Date(Date.now() - 60_000).toISOString();
     const { count } = await db.from("cn_fondeka_payments").select("id", { count: "exact", head: true })
       .eq("user_id", user.id).gte("created_at", since);
@@ -96,13 +89,13 @@ Deno.serve(async (req) => {
       .insert({
         user_id: user.id, order_reference: order, amount: price, currency: cur,
         months: PLANS[planKey].months, ambassador_code: code || null, phone,
-        ...(espace === "carnet" ? { espace } : {}),   // colonne ajoutée par la migration du Carnet ; rien n'est envoyé pour le Cahier
+        tarif: ancien ? "ancien" : "nouveau",
       }).select("id").single();
     if (e1 || !row) return json({ error: "erreur", detail: "enregistrement" }, 500);
 
     const r = await fetch(`https://api.fondeka.com/business-api/v1/businesses/${biz}/collections`, {
       method: "POST",
-      headers: { "X-API-Key": key, "Idempotency-Key": order + ":collection", "Content-Type": "application/json" },
+      headers: { "X-API-Key": key!, "Idempotency-Key": order + ":collection", "Content-Type": "application/json" },
       body: JSON.stringify({
         amount: price, currency: cur, paymentMethodName: method, accountRef: phone,
         orderReference: order, feeApplicationMode: "EXCLUSIVE",
@@ -110,6 +103,7 @@ Deno.serve(async (req) => {
     });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) {
+      console.error("fondeka refus", r.status, JSON.stringify(j).slice(0, 300));
       await db.from("cn_fondeka_payments").update({ status: "failed" }).eq("id", row.id).eq("status", "pending");
       return json({ error: "fondeka", http: r.status, detail: String(j?.message || j?.error || "").slice(0, 200) }, 502);
     }
@@ -119,6 +113,7 @@ Deno.serve(async (req) => {
     // Le client approuve la demande sur son téléphone ; l'activation vient du webhook.
     return json({ order_reference: order, status: j.status ?? "ACCEPTED", amount: price, currency: cur });
   } catch (e) {
+    console.error("checkout erreur", String((e as any)?.message || e).slice(0, 200));
     return json({ error: "erreur", detail: String((e as any)?.message || e).slice(0, 200) }, 500);
   }
 });
