@@ -136,7 +136,7 @@
     var cards = ['m', 't', 'a'].map(function (k) {
       var sv = saving(k), a = price(k, alt);
       return '<div class="pl32' + (S.plan === k ? ' on' : '') + '" data-k="' + k + '">' + (k === 'a' ? '<i class="bd32">Meilleure offre</i>' : '') +
-        '<div><b>' + PL[k].l + '</b><br><small>' + PL[k].d + (sv ? ' · −' + sv + ' %' : '') + '</small></div>' +
+        '<span class="rd32"></span><div><b>' + PL[k].l + '</b><br><small>' + PL[k].d + (sv ? ' · −' + sv + ' %' : '') + '</small></div>' +
         '<div class="pr32"><b>' + money(price(k, S.cur), S.cur) + '</b><small>' + (a != null ? '≈ ' + money(a, alt) : '') + '</small></div></div>';
     }).join('');
     frame(1, 'Choisissez votre formule', '<div class="seg32"><button data-c="CDF" class="' + (S.cur === 'CDF' ? 'on' : '') + '">Francs (FC)</button><button data-c="USD" class="' + (S.cur === 'USD' ? 'on' : '') + '">Dollars ($)</button></div>' +
