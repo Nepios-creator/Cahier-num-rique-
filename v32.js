@@ -115,7 +115,8 @@
   /* Écran d’accueil : un seul bouton */
   function home0() {
     RUN++; css(); loadQ(function () { var h = $$('#h32'); if (h && Q && Q.plans && Q.plans.m) h.textContent = 'Dès ' + fc(Q.plans.m.cdf); });
-    app.innerHTML = head('Activez votre Cahier') + '<div class="w32"><div class="card"><small>Abonnement au Cahier numérique</small><h3 id="h32">Abonnement</h3><small>Mensuel, trimestriel ou annuel · paiement par mobile money (Airtel, M-Pesa, Orange)</small></div>' +
+    app.innerHTML = head('Activez votre Cahier') + '<div class="w32"><div class="card"><small>Abonnement au Cahier numérique</small><h3 id="h32">Abonnement</h3><small>Mensuel, trimestriel ou annuel · paiement par mobile money (Airtel, M-Pesa, Orange)</small>' +
+      '<ul class="bn32"><li>Accès immédiat après confirmation</li><li>Paiement sécurisé, sans carte bancaire</li><li>Activation automatique de votre abonnement</li></ul></div>' +
       '<p class="hint" id="e32"></p><button class="p" id="pay32">💳 Payer l’abonnement</button><button id="out32">Se déconnecter</button>' +
       '<p class="hint">Besoin d’aide ? answerdigitalofficiel@gmail.com</p></div>';
     on('#pay32', st1);
