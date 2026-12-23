@@ -108,7 +108,8 @@
   function frame(n, title, html) {
     css();
     app.innerHTML = head(title) + '<div class="w32"><div class="dots32">' + (RE() ? [1, 2, 3] : [1, 2, 3, 4]).map(function (i) { return '<i class="' + (i <= n ? 'on' : '') + '"></i>'; }).join('') +
-      '<small>Étape ' + n + ' sur ' + (RE() ? 3 : 4) + '</small></div>' + html + '</div>';
+      '<small>Étape ' + n + ' sur ' + (RE() ? 3 : 4) + '</small></div>' + html +
+      '<div class="tr32"><span>🔒 Paiement sécurisé</span><span>⚡ Activation automatique</span><span>📱 Mobile money</span></div></div>';
   }
 
   /* Écran d’accueil : un seul bouton */
