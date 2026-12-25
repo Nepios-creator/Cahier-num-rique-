@@ -148,16 +148,30 @@
     on('#n32', RE() ? st3 : st2); on('#b32', window.cnEarly32 ? function () { if (typeof home === 'function') home(); } : home0);
   }
 
+  /* Vérification du code auprès d'ADG (par adg-bridge.js) : { found, code, name }, ou null si ADG ne répond pas. */
+  function checkCode(c) {
+    var call = typeof window.adgCheckCode === 'function' ? window.adgCheckCode(c).then(function (j) { return j && typeof j.found === 'boolean' ? j : null; }).catch(function () { return null; }) : Promise.resolve(null);
+    return Promise.race([call, new Promise(function (ok) { setTimeout(function () { ok(null); }, 8000); })]);
+  }
+
   /* Étape 2 : code ambassadeur (facultatif) */
   function st2() {
     RUN++;
-    frame(2, 'Code ambassadeur', '<div class="card"><label>Code ambassadeur <small>(facultatif)</small><input id="c32" maxlength="30" autocapitalize="characters" autocomplete="off" placeholder="Ex. : ABC123" value="' + esc(S.code) + '"></label>' +
+    frame(2, 'Code ambassadeur', '<div class="card"><label>Code ambassadeur <small>(facultatif)</small><input id="c32" maxlength="30" autocapitalize="characters" autocomplete="off" placeholder="Ex. : AMB-12AB3" value="' + esc(S.code) + '"></label>' +
       '<p class="hint">Si un ambassadeur vous a présenté le Cahier, saisissez son code. Sinon, passez simplement à l’étape suivante.</p></div><p class="hint" id="m32"></p>' +
       '<button class="p" id="n32">Continuer</button><button id="b32">Retour</button>');
     on('#n32', function () {
-      var c = ($$('#c32').value || '').trim().toUpperCase();
-      if (c && !/^[A-Z0-9_-]{2,30}$/.test(c)) { $$('#m32').textContent = errText(0, { error: 'code_invalide' }); return; }
-      S.code = c; st3();
+      var c = ($$('#c32').value || '').replace(/\s/g, '').toUpperCase(), msg = $$('#m32'), go = $$('#n32');
+      if (c && !/^[A-Z0-9_-]{2,30}$/.test(c)) { msg.textContent = errText(0, { error: 'code_invalide' }); return; }
+      S.amb = '';
+      if (!c) { S.code = ''; st3(); return; }
+      var run = RUN; go.disabled = true; msg.textContent = 'Vérification du code…';
+      checkCode(c).then(function (a) {
+        if (run !== RUN || !document.getElementById('c32')) return;
+        if (a && a.found === false) { go.disabled = false; msg.textContent = '❌ Code introuvable. Vérifiez-le auprès de votre ambassadeur, ou effacez-le pour continuer sans code.'; return; }
+        /* serveur ADG injoignable : le paiement n'est pas bloqué, le code est transmis tel quel */
+        S.code = a ? a.code : c; S.amb = a ? a.name : ''; st3();
+      });
     });
     on('#b32', st1);
   }
@@ -178,7 +192,7 @@
     var o = OPS.filter(function (x) { return x.k === S.op; })[0];
     frame(RE() ? 3 : 4, 'Confirmer le paiement', '<div class="card"><small>Récapitulatif</small>' + (window.cnEspace32 === 'carnet' ? '<div class="rc32"><span>Espace</span><b>💼 CARNET intelligent (bureau)</b></div>' : '') +
       '<div class="rc32"><span>Formule</span><b>' + PL[S.plan].l + ' · ' + PL[S.plan].d + '</b></div>' +
-      '<div class="rc32"><span>Opérateur</span><b>' + o.l + '</b></div>' + (S.code ? '<div class="rc32"><span>Code ambassadeur</span><b>' + esc(S.code) + '</b></div>' : '') +
+      '<div class="rc32"><span>Opérateur</span><b>' + o.l + '</b></div>' + (S.code && !RE() ? '<div class="rc32"><span>Ambassadeur</span><b>' + (S.amb ? '✅ ' + esc(S.amb) + ' · ' : '') + esc(S.code) + '</b></div>' : '') +
       '<div class="rc32"><span>Montant</span><b>' + money(price(S.plan, S.cur), S.cur) + '</b></div></div>' +
       '<label>Numéro mobile money<input id="t32" type="tel" inputmode="tel" autocomplete="tel" placeholder="+243 81 234 5678" value="' + esc(S.phone) + '"></label>' +
       '<p class="hint">Vous recevrez une demande de confirmation sur ce numéro : saisissez votre code PIN mobile money pour valider le paiement.</p><p class="hint" id="m32"></p>' +
