@@ -24,6 +24,7 @@
     return fetch(U + '/rest/v1/rpc/' + fn, { method: 'POST', headers: { apikey: K, 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) })
       .then(function (r) { return r.text().then(function (t) { var j; try { j = JSON.parse(t); } catch (e) { j = t; } if (!r.ok) throw new Error((j && j.message) || 'adg'); return j; }); });
   }
+  window.adgCheckCode = function (c) { return rpc('check_ambassador_code', { p_code: c }); };
   function shrink(file) {
     return createImageBitmap(file).then(function (bm) {
       var k = Math.min(1, 1280 / Math.max(bm.width, bm.height)), c = document.createElement('canvas');
