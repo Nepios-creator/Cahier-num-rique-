@@ -8,7 +8,7 @@
   var plug = function (n) { try { return (C.Plugins && C.Plugins[n]) || (C.registerPlugin ? C.registerPlugin(n) : null); } catch (e) { return null; } };
   var U = plug('CapacitorUpdater'), H = plug('CapacitorHttp');
   if (!U) return;
-  var BASE = 'https://github.com/Nepios-creator/Cahier-num-rique-/releases/download/web-latest/';
+  var SRC = 'https://www.answerhouse.net/api/cahier-maj';
   var V = Number('__CN_WEB__') || 0; // remplacé à la compilation
   if (!V) return;
   var get = function () { try { return JSON.parse(localStorage.getItem('cn-ota')); } catch (e) { return null; } };
