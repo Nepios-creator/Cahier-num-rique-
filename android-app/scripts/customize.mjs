@@ -632,5 +632,13 @@ if (!m.includes('.AlarmReceiver')) {
   m = m.replace('</application>', `        <receiver android:name=".AlarmReceiver" android:exported="false" />\n        <receiver android:name=".BootReceiver" android:exported="true"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /></intent-filter></receiver>\n    </application>`);
 }
 fs.writeFileSync(manifestPath, m);
+// Version des fichiers web embarqués (sert à la mise à jour automatique).
+const maj = path.join(main, 'assets/public/cn-update.js');
+if (fs.existsSync(maj)) {
+  const { execSync } = await import('node:child_process');
+  const v = execSync('git log -1 --format=%ct').toString().trim();
+  fs.writeFileSync(maj, fs.readFileSync(maj, 'utf8').replace('__CN_WEB__', v));
+  console.log('customize: version web ' + v);
+}
 await import('./customize2.mjs');
 console.log('customize: OK (' + pkg + ')');
