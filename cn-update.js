@@ -36,7 +36,7 @@
       var j = typeof r.data === 'string' ? JSON.parse(r.data) : r.data;
       var q = get();
       if (j && j.v > V && String(j.v) !== localStorage.getItem('cn-ota-try') && !(q && q.v === j.v)) {
-        var b = await U.download({ url: BASE + j.file, version: String(j.v), checksum: j.sha256 });
+        var b = await U.download({ url: j.file, version: String(j.v) });
         localStorage.setItem('cn-ota', JSON.stringify({ id: b.id, v: j.v }));
         if (typeof toast === 'function') toast('Mise à jour prête : elle s’installera à la prochaine ouverture');
       }
