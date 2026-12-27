@@ -32,7 +32,7 @@
     if (busy || !H || !navigator.onLine) return;
     busy = true;
     try {
-      var r = await H.get({ url: BASE + 'version.json?t=' + Date.now() });
+      var r = await H.get({ url: SRC + '?t=' + Date.now() });
       var j = typeof r.data === 'string' ? JSON.parse(r.data) : r.data;
       var q = get();
       if (j && j.v > V && String(j.v) !== localStorage.getItem('cn-ota-try') && !(q && q.v === j.v)) {
