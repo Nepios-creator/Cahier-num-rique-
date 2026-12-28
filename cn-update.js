@@ -75,7 +75,7 @@
       else {
         step = 'téléchargement';
         say('téléchargement…');
-        var b = await U.download({ url: j.file, version: String(j.v) });
+        var b = await U.download({ url: j.file, version: String(j.v), checksum: j.checksum });
         localStorage.setItem('cn-ota', JSON.stringify({ id: b.id, v: j.v }));
         ready();
       }
