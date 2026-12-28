@@ -27,6 +27,13 @@
     }
   }
 
+  /* TEST de la mise à jour automatique : visible dans l'application seulement. À retirer après vérification. */
+  var t = document.createElement('button');
+  t.textContent = '✅ Mise à jour automatique reçue (test 1) ✕';
+  t.style.cssText = 'position:fixed;left:12px;right:12px;bottom:16px;z-index:2147483647;padding:14px;border:0;border-radius:14px;background:#15803d;color:#fff;font:700 15px system-ui';
+  t.onclick = function () { t.remove(); };
+  document.body.appendChild(t);
+
   var busy = false;
   async function check() {
     if (busy || !H || !navigator.onLine) return;
