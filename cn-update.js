@@ -7,49 +7,82 @@
   if (!C || typeof C.isNativePlatform !== 'function' || !C.isNativePlatform()) return;
   var plug = function (n) { try { return (C.Plugins && C.Plugins[n]) || (C.registerPlugin ? C.registerPlugin(n) : null); } catch (e) { return null; } };
   var U = plug('CapacitorUpdater'), H = plug('CapacitorHttp');
-  if (!U) return;
   var SRC = 'https://www.answerhouse.net/api/cahier-maj';
   var V = Number('__CN_WEB__') || 0; // remplacé à la compilation
-  if (!V) return;
   var get = function () { try { return JSON.parse(localStorage.getItem('cn-ota')); } catch (e) { return null; } };
+  var msg = function (e) { return String((e && (e.message || e.errorMessage)) || e).slice(0, 160); };
+
+  /* Panneau de contrôle provisoire : montre chaque étape. À retirer après vérification. */
+  var box = document.createElement('div');
+  box.style.cssText = 'position:fixed;left:10px;right:10px;bottom:12px;z-index:2147483647;padding:12px;border-radius:14px;background:#0b1f3c;color:#fff;font:600 13px/1.5 system-ui;box-shadow:0 6px 24px #0008';
+  var line = document.createElement('div'), go = document.createElement('button'), x = document.createElement('button');
+  var css = 'margin:8px 8px 0 0;padding:9px 14px;border:0;border-radius:10px;font:700 13px system-ui;';
+  go.style.cssText = css + 'background:#16a34a;color:#fff;display:none';
+  x.style.cssText = css + 'background:#334155;color:#fff';
+  x.textContent = 'Fermer';
+  x.onclick = function () { box.remove(); };
+  box.appendChild(line); box.appendChild(go); box.appendChild(x);
+  document.body.appendChild(box);
+  var label = V ? new Date(V * 1000).toLocaleString('fr-FR') : 'inconnue';
+  var say = function (m) { line.textContent = 'Version ' + label + ' — ' + m; };
+  say('démarrage');
+
+  if (!U) { say('ERREUR : module de mise à jour absent'); return; }
+  if (!V) { say('ERREUR : numéro de version absent'); return; }
 
   /* Confirme que la version en cours démarre bien ; sinon le plugin revient à la précédente. */
-  if (typeof window.home === 'function') U.notifyAppReady().catch(function () {});
+  if (typeof window.home === 'function') U.notifyAppReady().catch(function (e) { say('ERREUR (démarrage) : ' + msg(e)); });
 
-  /* Version déjà téléchargée : on l'applique maintenant, au démarrage, avant toute saisie ou enregistrement. */
-  var p = get();
-  if (p) {
+  function apply() {
+    var p = get();
+    if (!p) return;
     localStorage.removeItem('cn-ota');
-    if (p.v > V) {
-      localStorage.setItem('cn-ota-try', String(p.v));
-      U.set({ id: p.id }).catch(function () {});
-      return;
-    }
+    localStorage.setItem('cn-ota-try', String(p.v));
+    say('installation…');
+    U.set({ id: p.id }).catch(function (e) { say('ERREUR (installation) : ' + msg(e)); });
+  }
+  function ready() {
+    say('nouvelle version prête');
+    go.textContent = 'Mettre à jour maintenant';
+    go.style.display = 'inline-block';
+    go.onclick = apply;
+    if (!box.parentNode) document.body.appendChild(box);
   }
 
-  /* TEST de la mise à jour automatique : visible dans l'application seulement. À retirer après vérification. */
-  var t = document.createElement('button');
-  t.textContent = '✅ Mise à jour automatique reçue (test 1) ✕';
-  t.style.cssText = 'position:fixed;left:12px;right:12px;bottom:16px;z-index:2147483647;padding:14px;border:0;border-radius:14px;background:#15803d;color:#fff;font:700 15px system-ui';
-  t.onclick = function () { t.remove(); };
-  document.body.appendChild(t);
+  /* Version déjà téléchargée : appliquée au démarrage, avant toute saisie ou enregistrement. */
+  var p = get();
+  if (p) {
+    if (p.v > V) { apply(); return; }
+    localStorage.removeItem('cn-ota');
+  }
 
   var busy = false;
   async function check() {
-    if (busy || !H || !navigator.onLine) return;
+    if (busy) return;
+    if (get()) { ready(); return; }
+    if (!H) { say('ERREUR : module réseau absent'); return; }
+    if (!navigator.onLine) { say('pas de connexion internet'); return; }
     busy = true;
+    var step = 'recherche';
     try {
+      say('recherche d’une mise à jour…');
       var r = await H.get({ url: SRC + '?t=' + Date.now() });
+      if (r.status && r.status >= 400) throw new Error('serveur ' + r.status);
       var j = typeof r.data === 'string' ? JSON.parse(r.data) : r.data;
-      var q = get();
-      if (j && j.v > V && String(j.v) !== localStorage.getItem('cn-ota-try') && !(q && q.v === j.v)) {
+      if (!j || !j.v) throw new Error('réponse illisible');
+      if (j.v <= V) say('à jour ✅');
+      else if (String(j.v) === localStorage.getItem('cn-ota-try')) say('ERREUR : la dernière mise à jour n’a pas démarré');
+      else {
+        step = 'téléchargement';
+        say('téléchargement…');
         var b = await U.download({ url: j.file, version: String(j.v) });
         localStorage.setItem('cn-ota', JSON.stringify({ id: b.id, v: j.v }));
-        if (typeof toast === 'function') toast('Mise à jour prête : elle s’installera à la prochaine ouverture');
+        ready();
       }
-    } catch (e) { /* hors ligne ou réseau faible : on réessaiera */ }
+    } catch (e) { say('ERREUR (' + step + ') : ' + msg(e)); }
     busy = false;
   }
-  setTimeout(check, 8000);
+  setTimeout(check, 4000);
   window.addEventListener('online', check);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) check(); });
 })();
