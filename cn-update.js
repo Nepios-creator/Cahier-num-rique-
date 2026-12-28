@@ -14,9 +14,8 @@
 
   /* NOUVEAUTÉS affichées après la mise à jour : remplacer ces lignes à chaque nouvelle version. */
   var NEWS = [
-    'Les mises à jour s’annoncent maintenant par une fenêtre avec leur date, après « Ouvrir mon cahier ».',
-    'Un seul bouton « Mettre à jour », sans réinstaller l’application.',
-    'Vos notes et vos audios restent sur votre téléphone.'
+    'Vous avez mis à jour le Cahier numérique sans le réinstaller.',
+    'Chaque nouveauté vous sera annoncée ici, avec sa date.'
   ];
 
   /* Confirme que la version en cours démarre bien ; sinon le plugin revient à la précédente. */
