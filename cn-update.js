@@ -24,7 +24,7 @@
   box.appendChild(line); box.appendChild(go); box.appendChild(x);
   document.body.appendChild(box);
   var label = V ? new Date(V * 1000).toLocaleString('fr-FR') : 'inconnue';
-  var say = function (m) { line.textContent = '✨ Mise à jour reçue sans réinstaller · Version ' + label + ' — ' + m; };
+  var say = function (m) { line.textContent = 'Version ' + label + ' — ' + m; };
   say('démarrage');
 
   if (!U) { say('ERREUR : module de mise à jour absent'); return; }
