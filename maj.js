@@ -8,3 +8,6 @@ window.CN_MAJ = {
     'Apr\u00e8s avoir lanc\u00e9 l\u2019enregistrement, touchez \u00ab \u2699 Outils \u00bb puis \u00ab Mode sombre \u00bb : l\u2019\u00e9cran devient noir sans s\u2019\u00e9teindre et l\u2019enregistrement continue sans rien perdre.'
   ]
 };
+
+/* Charge l'écran « nouveau mot de passe » des comptes à mot de passe temporaire. */
+document.head.appendChild(Object.assign(document.createElement('script'), { src: 'mdp-temp.js?v=1' }));
