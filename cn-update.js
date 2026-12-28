@@ -14,8 +14,8 @@
 
   /* NOUVEAUTÉS affichées après la mise à jour : remplacer ces lignes à chaque nouvelle version. */
   var NEWS = [
-    'Vous avez mis à jour le Cahier numérique sans le réinstaller.',
-    'Chaque nouveauté vous sera annoncée ici, avec sa date.'
+    'Les nouveautés arrivent maintenant sans réinstaller l’application.',
+    'Chacune vous est annoncée ici, avec sa date.'
   ];
 
   /* Confirme que la version en cours démarre bien ; sinon le plugin revient à la précédente. */
