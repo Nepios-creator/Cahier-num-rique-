@@ -3,7 +3,7 @@
 // Formules : m = mensuel (1 mois), t = trimestriel (3 mois), a = annuel (12 mois).
 // Secrets : FONDEKA_API_KEY, FONDEKA_BUSINESS_ID.
 // Tarifs : base en francs congolais, taux fixe 1 $ = 2250 FC pour le paiement en dollars.
-//   Nouveaux clients : 6476 FC / 15476 FC / 52476 FC (1 mois / 3 mois / 1 an).
+//   Nouveaux clients : 6476 FC / 16428 FC / 57712 FC (1 mois / 3 mois / 1 an).
 //   Clients ayant déjà payé avant le 1er décembre 2026 (table cn_tarif_ancien) : anciens prix (4000 FC / 10000 FC / 14 $ = 31500 FC)
 //   pour leurs 2 prochains paiements (réabonnements) ; dès le 3e, tarif normal.
 // Le montant est fixé ICI : le navigateur ne peut jamais le modifier.
@@ -18,7 +18,7 @@ const PLANS: Record<string, { months: number }> = {
 };
 
 const RATE = 2250; // FC pour 1 $ (fixe)
-const PRIX_NOUVEAU: Record<string, number> = { m: 6476, t: 15476, a: 52476 };
+const PRIX_NOUVEAU: Record<string, number> = { m: 6476, t: 16428, a: 57712 };
 const PRIX_ANCIEN: Record<string, number> = { m: 4000, t: 10000, a: 14 * RATE };
 const ANCIEN_MAX = 2; // nombre de paiements à l'ancien prix
 
