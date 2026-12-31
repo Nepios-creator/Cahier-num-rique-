@@ -48,3 +48,31 @@
   }
   setInterval(function () { if (!document.getElementById('cn-mdp') && temporaire()) ecran(); }, 500);
 })();
+
+/* Création de compte avec un e-mail déjà utilisé : on le dit clairement. */
+(function () {
+  'use strict';
+  if (window.CN_DEJA || !window.fetch) return; window.CN_DEJA = 1;
+  var origine = window.fetch;
+  function dire() {
+    if (document.getElementById('cn-deja')) return;
+    var o = document.createElement('div'); o.id = 'cn-deja';
+    o.style.cssText = 'position:fixed;inset:0;z-index:2147483646;background:rgba(5,8,20,.85);display:flex;align-items:center;justify-content:center;padding:20px;font:16px/1.45 system-ui,sans-serif';
+    o.innerHTML = '<div style="max-width:340px;background:#fff;color:#111;border-radius:14px;padding:20px"><h2 style="margin-top:0">Ce compte existe déjà</h2><p>Ne créez pas un nouveau compte : touchez <b>« Se connecter »</b> avec cet e-mail. Mot de passe oublié ? Contactez l’administrateur.</p><button type="button" style="display:block;width:100%;padding:12px;border:0;border-radius:10px;background:#c9a24b;color:#111;font:inherit">Compris</button></div>';
+    o.querySelector('button').onclick = function () { o.remove(); };
+    document.body.appendChild(o);
+  }
+  window.fetch = function (u) {
+    var r = origine.apply(this, arguments);
+    var url = typeof u === 'string' ? u : (u && u.url) || String(u);
+    if (url.indexOf('/auth/v1/signup') > -1) {
+      r.then(function (x) {
+        if (x.ok) return;
+        return x.clone().json().then(function (j) {
+          if (j && (j.error_code === 'user_already_exists' || /already registered/i.test(j.msg || j.message || ''))) dire();
+        });
+      }).catch(function () {});
+    }
+    return r;
+  };
+})();
