@@ -25,7 +25,15 @@ window.cnxCall=window.cnxCall||async function(fn,body){
   var j={};try{j=await r.json()}catch(e){}
   if(!r.ok&&!j.error)j.error='erreur_'+r.status;
   return j};
+/* Claude (nouveaux abonnés) : essayé d'abord ; tout compte non éligible garde l'IA actuelle. Limite atteinte ou panne : pas de repli. */
+var ocall=window.cnxCall;
+window.cnxCall=async function(fn,body){
+  if(fn==='cn-demande'&&body&&!body.action){try{var r=await ocall('cn-claude',body);
+    if(r&&(r.claude||(r.answer&&!r.error)))return r}catch(e){}}
+  return ocall(fn,body)};
 window.cnxErr=window.cnxErr||function(e){return ({
+  limite_claude:'Vous avez utilisé vos 10 appels d’IA du jour. Ils reviennent à 6 h (heure de Kinshasa).',
+  claude_erreur:'L’assistant est momentanément indisponible. Réessayez dans un instant.',
   hors_ligne:'Cette fonction a besoin d’internet. Vos notes restent disponibles hors ligne.',
   non_connecte:'Connectez-vous à votre compte (⋯ → Sauvegarde en ligne) pour utiliser cette fonction.',
   non_valide:'Votre compte n’est pas encore activé.',
