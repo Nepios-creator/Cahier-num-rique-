@@ -10,4 +10,4 @@ window.CN_MAJ = {
 };
 
 /* Charge l'écran « nouveau mot de passe » des comptes à mot de passe temporaire. */
-document.head.appendChild(Object.assign(document.createElement('script'), { src: 'mdp-temp.js?v=1' }));
+document.head.appendChild(Object.assign(document.createElement('script'), { src: 'mdp-temp.js?v=2' }));
