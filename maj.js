@@ -19,4 +19,7 @@ document.head.appendChild(Object.assign(document.createElement('script'), { src:
 document.head.appendChild(Object.assign(document.createElement('script'), { src: 'nova-limites.js?v=1' }));
 
 /* Charge l'écran d'achat des packs Examen. */
-document.head.appendChild(Object.assign(document.createElement('script'), { src: 'nova-packs.js?v=1' }));
+document.head.appendChild(Object.assign(document.createElement('script'), { src: 'nova-packs.js?v=2' }));
+
+/* Bouton d'essai des packs, visible par l'administrateur seul. */
+document.head.appendChild(Object.assign(document.createElement('script'), { src: 'nova-bouton.js?v=1' }));
