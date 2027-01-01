@@ -14,3 +14,6 @@ document.head.appendChild(Object.assign(document.createElement('script'), { src:
 
 /* Charge la présentation de l'offre Nova. */
 document.head.appendChild(Object.assign(document.createElement('script'), { src: 'nova-offres.js?v=1' }));
+
+/* Charge les compteurs et messages de limite Nova. */
+document.head.appendChild(Object.assign(document.createElement('script'), { src: 'nova-limites.js?v=1' }));
