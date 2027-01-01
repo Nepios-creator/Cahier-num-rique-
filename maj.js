@@ -11,3 +11,6 @@ window.CN_MAJ = {
 
 /* Charge l'écran « nouveau mot de passe » des comptes à mot de passe temporaire. */
 document.head.appendChild(Object.assign(document.createElement('script'), { src: 'mdp-temp.js?v=2' }));
+
+/* Charge la présentation de l'offre Nova. */
+document.head.appendChild(Object.assign(document.createElement('script'), { src: 'nova-offres.js?v=1' }));
