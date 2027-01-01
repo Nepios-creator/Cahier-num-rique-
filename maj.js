@@ -23,3 +23,6 @@ document.head.appendChild(Object.assign(document.createElement('script'), { src:
 
 /* Bouton d'essai des packs, visible par l'administrateur seul. */
 document.head.appendChild(Object.assign(document.createElement('script'), { src: 'nova-bouton.js?v=1' }));
+
+/* Confirmation plein écran après achat d'un pack. */
+document.head.appendChild(Object.assign(document.createElement('script'), { src: 'nova-succes.js?v=1' }));
