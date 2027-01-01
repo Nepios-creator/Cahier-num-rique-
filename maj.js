@@ -12,17 +12,30 @@ window.CN_MAJ = {
 /* Charge l'écran « nouveau mot de passe » des comptes à mot de passe temporaire. */
 document.head.appendChild(Object.assign(document.createElement('script'), { src: 'mdp-temp.js?v=2' }));
 
-/* Charge la présentation de l'offre Nova. */
-document.head.appendChild(Object.assign(document.createElement('script'), { src: 'nova-offres.js?v=1' }));
+/* Offre Nova : carte, limites, boutique des packs, bouton d'essai admin. */
+['nova-offres.js?v=1', 'nova-limites.js?v=1', 'nova-packs.js?v=3', 'nova-bouton.js?v=1'].forEach(function (src) {
+  document.head.appendChild(Object.assign(document.createElement('script'), { src: src }));
+});
 
-/* Charge les compteurs et messages de limite Nova. */
-document.head.appendChild(Object.assign(document.createElement('script'), { src: 'nova-limites.js?v=1' }));
-
-/* Charge l'écran d'achat des packs Examen. */
-document.head.appendChild(Object.assign(document.createElement('script'), { src: 'nova-packs.js?v=2' }));
-
-/* Bouton d'essai des packs, visible par l'administrateur seul. */
-document.head.appendChild(Object.assign(document.createElement('script'), { src: 'nova-bouton.js?v=1' }));
-
-/* Confirmation plein écran après achat d'un pack. */
-document.head.appendChild(Object.assign(document.createElement('script'), { src: 'nova-succes.js?v=1' }));
+/* Bouton « Recharger » pour les abonnés Nova. */
+(function () {
+  var vu = '';
+  setInterval(function () {
+    var jeton = '', base, cle;
+    try { base = SB; cle = KEY; jeton = D.s.access_token; } catch (e) {}
+    if (jeton === vu) return;
+    vu = jeton;
+    var ancien = document.getElementById('nova-recharge');
+    if (!jeton) { if (ancien) ancien.remove(); return; }
+    fetch(base + '/rest/v1/rpc/cn_mon_nova', { method: 'POST', headers: { apikey: cle, Authorization: 'Bearer ' + jeton, 'Content-Type': 'application/json' }, body: '{}' })
+      .then(function (r) { return r.ok ? r.json() : null; }).then(function (n) {
+        var b = document.getElementById('nova-recharge');
+        if (!n) { if (b) b.remove(); return; }
+        if (b) return;
+        b = document.createElement('button'); b.id = 'nova-recharge'; b.type = 'button'; b.textContent = '⚡ Recharger';
+        b.style.cssText = 'position:fixed;left:12px;bottom:90px;z-index:9990;border:0;border-radius:999px;padding:11px 16px;background:linear-gradient(135deg,#6366f1,#8b5cf6);color:#fff;font:700 14px system-ui;box-shadow:0 6px 18px rgba(79,70,229,.4)';
+        b.onclick = function () { if (window.cnPacks) window.cnPacks(); };
+        document.body.appendChild(b);
+      }).catch(function () { vu = ''; });
+  }, 3000);
+})();
