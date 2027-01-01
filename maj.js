@@ -17,3 +17,6 @@ document.head.appendChild(Object.assign(document.createElement('script'), { src:
 
 /* Charge les compteurs et messages de limite Nova. */
 document.head.appendChild(Object.assign(document.createElement('script'), { src: 'nova-limites.js?v=1' }));
+
+/* Charge l'écran d'achat des packs Examen. */
+document.head.appendChild(Object.assign(document.createElement('script'), { src: 'nova-packs.js?v=1' }));
