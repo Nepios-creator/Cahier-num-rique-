@@ -1,9 +1,10 @@
-/* Boutique des packs Nova (Examen, Audio & scan), en francs ou en dollars. Chaque essai de paiement finit par un écran. */
+/* Boutique des packs Nova (Examen, Cours, Audio & scan), en francs ou en dollars. Chaque essai de paiement finit par un écran. */
 (function () {
   'use strict';
   if (window.cnPacks) return;
   var PACKS = {
     examen: [['x1', 1800, ['3 révisions', '3 examens simulés']], ['x2', 4400, ['12 révisions', '6 examens simulés'], 'Populaire'], ['x3', 8600, ['23 révisions', '12 examens simulés']]],
+    cours: [['z1', 1500, ['7 leçons complètes', '6 « compléter les notes »']], ['z2', 4000, ['17 leçons complètes', '19 « compléter les notes »'], 'Populaire'], ['z3', 8100, ['33 leçons complètes', '40 « compléter les notes »']]],
     audio: [['y1', 2100, ['4 h de transcription audio', '15 scans de pages']], ['y2', 4900, ['10 h de transcription audio', '25 scans de pages'], 'Populaire'], ['y3', 10200, ['21 h de transcription audio', '50 scans de pages']]]
   };
   var MOYENS = { CDF: ['AIRTEL_MONEY_DRC_CDF', 'MPESA_DRC_CDF', 'ORANGE_MONEY_DRC_CDF'], USD: ['AIRTEL_MONEY_DRC', 'MPESA_DRC', 'ORANGE_MONEY_DRC'] };
@@ -16,7 +17,7 @@
   var css = document.createElement('style');
   css.textContent = '#nova-packs{position:fixed;inset:0;z-index:99998;background:linear-gradient(180deg,#e0e0fb,#e6f4f4);color:#111827;overflow:auto;padding:20px;font:15px system-ui}' +
     '#nova-packs .w{max-width:420px;margin:0 auto 40px}#nova-packs h2{font:700 30px Georgia,serif;margin:8px 0}' +
-    '#nova-packs .seg{display:flex;gap:5px;background:#fff;border-radius:999px;padding:5px;margin:0 0 10px}#nova-packs .seg button{flex:1;border:0;border-radius:999px;padding:11px;background:none;color:#111827;font:700 14px system-ui}' +
+    '#nova-packs .seg{display:flex;gap:5px;background:#fff;border-radius:999px;padding:5px;margin:0 0 10px}#nova-packs .seg button{flex:1;border:0;border-radius:999px;padding:11px 4px;background:none;color:#111827;font:700 13px system-ui}' +
     '#nova-packs .seg button.on{background:linear-gradient(135deg,#6366f1,#8b5cf6);color:#fff}#nova-packs input,#nova-packs select{width:100%;box-sizing:border-box;border:1px solid #d1d5db;border-radius:14px;padding:13px;margin:0 0 10px;background:#fff;color:#111827;font:15px system-ui}' +
     '#nova-packs .c{background:#fff;border-radius:24px;padding:20px;margin:0 0 14px;box-shadow:0 10px 30px rgba(15,23,42,.09)}#nova-packs .c b{font:800 28px system-ui}#nova-packs .tag{float:right;background:#ede9fe;color:#6d28d9;border-radius:999px;padding:5px 11px;font:700 12px system-ui}' +
     '#nova-packs .buy{width:100%;border:0;border-radius:14px;padding:14px;background:#111827;color:#fff;font:700 15px system-ui}' +
@@ -57,8 +58,8 @@
     if (document.getElementById('nova-packs')) return;
     var dv = 'CDF', type = 'examen', envoi = false, d = document.createElement('div'); d.id = 'nova-packs';
     d.innerHTML = '<div class="w"><button type="button" data-x style="border:0;background:none;color:#4f46e5;font:600 15px system-ui;padding:8px 0">← Retour</button><h2>Recharger mon cahier</h2>' +
-      '<p style="color:#6b7280">Crédits en plus de votre abonnement Nova, valables 90 jours.</p>' +
-      '<div class="seg"><button type="button" data-t="examen">Examen</button><button type="button" data-t="audio">Audio &amp; scan</button></div>' +
+      '<p style="color:#6b7280">Crédits en plus de votre abonnement Nova, valables 90 jours. Les frais de l’opérateur s’ajoutent au prix.</p>' +
+      '<div class="seg"><button type="button" data-t="examen">Examen</button><button type="button" data-t="cours">Cours</button><button type="button" data-t="audio">Audio &amp; scan</button></div>' +
       '<div class="seg"><button type="button" data-d="CDF">Francs (FC)</button><button type="button" data-d="USD">Dollars ($)</button></div>' +
       '<input data-tel type="tel" placeholder="Numéro mobile money : +243…"><select data-m><option value="0">Airtel Money</option><option value="1">M-Pesa</option><option value="2">Orange Money</option></select>' +
       '<p data-info style="font-weight:600;min-height:20px"></p><div data-l></div><p style="color:#6b7280">Taux : 1 $ = 2 250 FC.</p></div>';
