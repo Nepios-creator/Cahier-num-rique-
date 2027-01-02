@@ -12,8 +12,8 @@ window.CN_MAJ = {
 /* Charge l'écran « nouveau mot de passe » des comptes à mot de passe temporaire. */
 document.head.appendChild(Object.assign(document.createElement('script'), { src: 'mdp-temp.js?v=2' }));
 
-/* Offre Nova : carte, limites, boutique des packs, bouton d'essai admin. */
-['nova-offres.js?v=1', 'nova-limites.js?v=1', 'nova-packs.js?v=3', 'nova-bouton.js?v=1'].forEach(function (src) {
+/* Offre Nova : carte, limites, boutique des packs, crédits Cours, bouton d'essai admin. */
+['nova-offres.js?v=1', 'nova-limites.js?v=1', 'nova-packs.js?v=4', 'nova-cours.js?v=1', 'nova-bouton.js?v=1'].forEach(function (src) {
   document.head.appendChild(Object.assign(document.createElement('script'), { src: src }));
 });
 
